@@ -1,0 +1,60 @@
+name: package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # An old system on purpose: the package then runs on newer ones as well.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q imagemagick librsvg2-bin binutils xvfb libgl1 libegl1 libxkbcommon-x11-0 libxcursor1 libxrandr2 libxi6
+          if ! command -v magick; then
+            printf '#!/bin/sh\nexec convert "$@"\n' | sudo tee /usr/local/bin/magick
+            sudo chmod +x /usr/local/bin/magick
+          fi
+          rustup update stable --no-self-update && rustup default stable
+          cd volpe && cargo fetch --locked
+      - name: Tests
+        run: cd volpe && cargo test --release --locked --workspace
+      - name: Package
+        run: bash tools/make-deb.sh
+      - name: Start the window once
+        run: bash tools/gui-smoke.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  install:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13"]
+    container: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: dist
+      - name: Install and start
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q ./dist/*.deb xvfb libgl1-mesa-dri
+          volpe calib list /tmp || true
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | volpe-mcp | grep -q check_scan
+          bash tools/gui-smoke.sh /usr/bin/volpe-gui

@@ -14,6 +14,16 @@
   <b>简体中文</b>
 </p>
 
+<p align="center">
+  <a href="https://github.com/ALENOC/volpe-studio/releases"><img src="https://img.shields.io/github/v/release/ALENOC/volpe-studio?include_prereleases&label=release&color=f0954a" alt="Release"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
+  <a href="https://github.com/ALENOC/volpe-studio/actions/workflows/package.yml"><img src="https://github.com/ALENOC/volpe-studio/actions/workflows/package.yml/badge.svg?branch=main" alt="Package"></a>
+  <a href="https://github.com/ALENOC/volpe-studio/releases"><img src="https://img.shields.io/badge/status-beta-orange" alt="Status: beta"></a>
+  <a href="https://github.com/ALENOC/volpe-studio/releases"><img src="https://img.shields.io/badge/Linux-amd64-333?logo=linux&logoColor=white" alt="Linux amd64"></a>
+  <a href="../volpe/README.md"><img src="https://img.shields.io/badge/Rust-stable-b7410e?logo=rust&logoColor=white" alt="Written in Rust"></a>
+  <a href="MANUAL.md"><img src="https://img.shields.io/badge/MCP%20server-18%20tools-6f42c1" alt="MCP server: 18 tools"></a>
+</p>
+
 适用于 3DMakerpro **Fox** 三维扫描仪的 Linux 自由软件：扫描、清理、测量和导出。使用 Rust 编写。
 
 <p align="center">
@@ -58,7 +68,7 @@
 
 ## 安装
 
-从[发布页面](https://github.com/ALENOC/volpe-studio/releases)下载适用于 Ubuntu 或 Debian（amd64）的 `.deb`，然后运行：
+从[发布页面](https://github.com/ALENOC/volpe-studio/releases)下载适用于 Ubuntu 22.04 及以上或 Debian 12 及以上（amd64）的 `.deb`，然后运行：
 
 ```bash
 sudo apt install ./volpe_*_amd64.deb
@@ -157,6 +167,8 @@ MCP 是 AI 助手使用程序的一种通用方式。Volpe Studio 自带服务�
 - [参与贡献（英文）](../CONTRIBUTING.md)
 
 ## 许可证
+
+<a href="../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=for-the-badge" alt="GPL-3.0-or-later"></a>
 
 Volpe Studio 是自由软件，采用 [GNU GPL](../LICENSE) 第 3 版或更高版本，不提供任何担保。您扫描的内容归您所有。[用通俗的话解释许可证](license/zh.md)。
 

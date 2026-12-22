@@ -14,6 +14,16 @@
   <a href="docs/README.zh.md">简体中文</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/ALENOC/volpe-studio/releases"><img src="https://img.shields.io/github/v/release/ALENOC/volpe-studio?include_prereleases&label=release&color=f0954a" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
+  <a href="https://github.com/ALENOC/volpe-studio/actions/workflows/package.yml"><img src="https://github.com/ALENOC/volpe-studio/actions/workflows/package.yml/badge.svg?branch=main" alt="Package"></a>
+  <a href="https://github.com/ALENOC/volpe-studio/releases"><img src="https://img.shields.io/badge/status-beta-orange" alt="Status: beta"></a>
+  <a href="https://github.com/ALENOC/volpe-studio/releases"><img src="https://img.shields.io/badge/Linux-amd64-333?logo=linux&logoColor=white" alt="Linux amd64"></a>
+  <a href="volpe/README.md"><img src="https://img.shields.io/badge/Rust-stable-b7410e?logo=rust&logoColor=white" alt="Written in Rust"></a>
+  <a href="docs/MANUAL.md"><img src="https://img.shields.io/badge/MCP%20server-18%20tools-6f42c1" alt="MCP server: 18 tools"></a>
+</p>
+
 Free Linux software for the 3DMakerpro **Fox** 3D scanner: scan, clean up, measure and export. Written in Rust.
 
 <p align="center">
@@ -58,7 +68,7 @@ Free Linux software for the 3DMakerpro **Fox** 3D scanner: scan, clean up, measu
 
 ## Install
 
-Download the `.deb` for Ubuntu or Debian (amd64) from the [releases](https://github.com/ALENOC/volpe-studio/releases), then:
+Download the `.deb` for Ubuntu 22.04 or later, or Debian 12 or later (amd64) from the [releases](https://github.com/ALENOC/volpe-studio/releases), then:
 
 ```bash
 sudo apt install ./volpe_*_amd64.deb
@@ -157,6 +167,8 @@ Open an [issue](https://github.com/ALENOC/volpe-studio/issues/new/choose) and pi
 - [Contributing](CONTRIBUTING.md)
 
 ## License
+
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=for-the-badge" alt="GPL-3.0-or-later"></a>
 
 Volpe Studio is free software under the [GNU GPL](LICENSE), version 3 or later, without any warranty. What you scan is yours. [The license explained in plain words](docs/license/en.md).
 

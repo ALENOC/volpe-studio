@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the Volpe Studio .deb package with dpkg-deb (no cargo-deb).
-# Requires: cargo (offline cache complete), ImageMagick (magick), dpkg-deb, gzip.
+# Requires: cargo (offline cache complete), ImageMagick (magick), dpkg-deb, objdump, gzip.
 # Output: dist/volpe_<version>_amd64.deb
 set -euo pipefail
 D=$(cd "$(dirname "$0")/.." && pwd)
@@ -73,6 +73,8 @@ EOF
 printf 'volpe (%s) unstable; urgency=medium\n\n  * GUI, CLI and MCP server for the Fox scanner.\n\n -- ALENOC <185200505+ALENOC@users.noreply.github.com>  %s\n' \
   "$VERSION" "$(date -R)" | gzip -9n > "$STAGE/usr/share/doc/volpe/changelog.gz"
 
+# The system library the programs need: build on an old system to support more.
+GLIBC=$(objdump -T "$STAGE"/usr/bin/* | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)
 SIZE=$(du -sk --exclude=DEBIAN "$STAGE" | cut -f1)
 install -d "$STAGE/DEBIAN"
 cat > "$STAGE/DEBIAN/control" <<EOF
@@ -81,7 +83,7 @@ Version: $VERSION
 Architecture: amd64
 Maintainer: ALENOC <185200505+ALENOC@users.noreply.github.com>
 Installed-Size: $SIZE
-Depends: libc6, libgcc-s1, libgl1, libegl1, libx11-6, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxcursor1, libxrandr2, libxi6
+Depends: libc6 (>= ${GLIBC#GLIBC_}), libgcc-s1, libgl1, libegl1, libx11-6, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxcursor1, libxrandr2, libxi6
 Suggests: zenity | kdialog, bluez, fonts-noto-cjk
 Section: graphics
 Priority: optional
