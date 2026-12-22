@@ -27,10 +27,7 @@
 Software gratuito e libero per Linux per lo scanner 3D 3DMakerpro **Fox**: scansiona, pulisce, misura ed esporta. Scritto in Rust.
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/edit-light.png">
-  <img src="images/edit-dark.png" alt="Volpe Studio con il modello finito di una statuina a forma di orso" width="100%">
-</picture>
+<img src="images/edit-dark.png" alt="Volpe Studio con il modello finito di una statuina a forma di orso" width="100%">
 <br>
 <sub>Una statuina a forma di orso scansionata con il Fox e aperta in Volpe Studio. Le scansioni grezze sono state pulite, allineate e unite <b>da un assistente AI tramite il server MCP</b> di Volpe Studio. Ha usato anche script propri: vedi sotto.</sub>
 </p>
@@ -54,14 +51,8 @@ Software gratuito e libero per Linux per lo scanner 3D 3DMakerpro **Fox**: scans
 ## Dalla scansione grezza al modello finito, con l'AI
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/before-light.png">
-  <img src="images/before-dark.png" alt="Scansione grezza" width="49%">
-</picture>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/after-light.png">
-  <img src="images/after-dark.png" alt="Dopo l'assistente AI" width="49%">
-</picture>
+<img src="images/before-dark.png" alt="Scansione grezza" width="49%">
+<img src="images/after-dark.png" alt="Dopo l'assistente AI" width="49%">
 <br>
 <sub><b>L'ottimizzazione è stata fatta da un assistente AI con MCP, non con un solo clic nel programma.</b> A sinistra: una scansione grezza in cui il tracciamento si è perso e l'orso è stato registrato due volte. A destra: il risultato. L'assistente ha usato gli strumenti MCP per il primo allineamento e per la superficie finale, e propri script per ricollocare 940 fotogrammi di tre scansioni, togliere lo sfondo e correggere le punte del naso e dei piedi. Il fondo viene da due scansioni precedenti. Questi passaggi ora sono strumenti MCP e pulsanti del programma.</sub>
 </p>
@@ -134,10 +125,7 @@ Apri **File** > **Impostazioni** > **Assistenti AI**, premi **Copia** e incolla 
 ```
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/mcp-settings-light.png">
-  <img src="images/mcp-settings-dark.png" alt="La pagina Assistenti AI delle impostazioni" width="100%">
-</picture>
+<img src="images/mcp-settings-dark.png" alt="La pagina Assistenti AI delle impostazioni" width="100%">
 </p>
 
 ### Decidi tu cosa è permesso

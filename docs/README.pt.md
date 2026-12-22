@@ -27,10 +27,7 @@
 Software livre para Linux para o scanner 3D 3DMakerpro **Fox**: digitalizar, limpar, medir e exportar. Escrito em Rust.
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/edit-light.png">
-  <img src="images/edit-dark.png" alt="Volpe Studio com o modelo terminado de uma figura de urso" width="100%">
-</picture>
+<img src="images/edit-dark.png" alt="Volpe Studio com o modelo terminado de uma figura de urso" width="100%">
 <br>
 <sub>Uma figura de urso digitalizada com o Fox e aberta no Volpe Studio. As digitalizações em bruto foram limpas, alinhadas e unidas <b>por um assistente de IA através do servidor MCP</b> do Volpe Studio. Usou também scripts próprios: ver abaixo.</sub>
 </p>
@@ -54,14 +51,8 @@ Software livre para Linux para o scanner 3D 3DMakerpro **Fox**: digitalizar, lim
 ## Da digitalização em bruto ao modelo terminado, com IA
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/before-light.png">
-  <img src="images/before-dark.png" alt="Digitalização em bruto" width="49%">
-</picture>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/after-light.png">
-  <img src="images/after-dark.png" alt="Depois do assistente de IA" width="49%">
-</picture>
+<img src="images/before-dark.png" alt="Digitalização em bruto" width="49%">
+<img src="images/after-dark.png" alt="Depois do assistente de IA" width="49%">
 <br>
 <sub><b>A otimização foi feita por um assistente de IA com MCP, e não com um único clique no programa.</b> À esquerda: uma digitalização em bruto em que o seguimento se perdeu e o urso ficou registado duas vezes. À direita: o resultado. O assistente usou as ferramentas MCP para o primeiro alinhamento e para a superfície final, e scripts próprios para recolocar 940 fotogramas de três digitalizações, retirar o fundo e corrigir as pontas do nariz e dos pés. A parte de baixo vem de duas digitalizações anteriores. Estes passos são agora ferramentas MCP e botões do programa.</sub>
 </p>
@@ -134,10 +125,7 @@ Abra **Ficheiro** > **Definições** > **Assistentes de IA**, prima **Copiar** e
 ```
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/mcp-settings-light.png">
-  <img src="images/mcp-settings-dark.png" alt="A página Assistentes de IA das definições" width="100%">
-</picture>
+<img src="images/mcp-settings-dark.png" alt="A página Assistentes de IA das definições" width="100%">
 </p>
 
 ### É você que decide o que é permitido

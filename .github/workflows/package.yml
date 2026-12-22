@@ -3,16 +3,23 @@ name: package
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     # An old system on purpose: the package then runs on newer ones as well.
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Tools
@@ -31,30 +38,22 @@ jobs:
         run: bash tools/make-deb.sh
       - name: Start the window once
         run: bash tools/gui-smoke.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: deb
-          path: dist/*.deb
-          if-no-files-found: error
-
-  install:
-    needs: build
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        system: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13"]
-    container: ${{ matrix.system }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: deb
-          path: dist
-      - name: Install and start
+      - name: Install and start on each system
         run: |
-          apt-get update -q
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -q ./dist/*.deb xvfb libgl1-mesa-dri
-          volpe calib list /tmp || true
-          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | volpe-mcp | grep -q check_scan
-          bash tools/gui-smoke.sh /usr/bin/volpe-gui
+          for system in ubuntu:22.04 ubuntu:24.04 debian:12 debian:13; do
+            echo "== $system"
+            docker run --rm -v "$PWD:/w:ro" -w /w "$system" bash -ec '
+              apt-get update -q >/dev/null
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -q ./dist/*.deb xvfb libgl1-mesa-dri >/dev/null
+              echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}" | volpe-mcp | grep -q check_scan
+              bash tools/gui-smoke.sh /usr/bin/volpe-gui'
+          done
+      - name: Add the package to the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          for f in *.deb; do mv "$f" "${f//\~/.}"; done
+          sha256sum *.deb | tee SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" *.deb SHA256SUMS --clobber

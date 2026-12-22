@@ -27,10 +27,7 @@
 适用于 3DMakerpro **Fox** 三维扫描仪的 Linux 自由软件：扫描、清理、测量和导出。使用 Rust 编写。
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/edit-light.png">
-  <img src="images/edit-dark.png" alt="Volpe Studio 中显示的小熊摆件成品模型" width="100%">
-</picture>
+<img src="images/edit-dark.png" alt="Volpe Studio 中显示的小熊摆件成品模型" width="100%">
 <br>
 <sub>用 Fox 扫描并在 Volpe Studio 中打开的小熊摆件。原始扫描数据<b>由 AI 助手通过 Volpe Studio 的 MCP 服务器</b>清理、对齐并合并。 助手还使用了自己编写的脚本，详见下文。</sub>
 </p>
@@ -54,14 +51,8 @@
 ## 借助 AI，从原始扫描到成品模型
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/before-light.png">
-  <img src="images/before-dark.png" alt="原始扫描" width="49%">
-</picture>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/after-light.png">
-  <img src="images/after-dark.png" alt="AI 助手处理后" width="49%">
-</picture>
+<img src="images/before-dark.png" alt="原始扫描" width="49%">
+<img src="images/after-dark.png" alt="AI 助手处理后" width="49%">
 <br>
 <sub><b>优化工作由 AI 助手借助 MCP 完成，并非在程序中一键得到。</b> 左图：一次原始扫描，跟踪丢失后小熊被记录了两次。右图：处理结果。助手使用 MCP 工具完成初次对齐和最终表面，并用自己编写的脚本重新定位三次扫描的 940 帧、去除背景、修正鼻尖和脚尖。底部来自之前的两次扫描。 这些步骤现在已成为 MCP 工具和程序中的按钮。</sub>
 </p>
@@ -134,10 +125,7 @@ MCP 是 AI 助手使用程序的一种通用方式。Volpe Studio 自带服务�
 ```
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/mcp-settings-light.png">
-  <img src="images/mcp-settings-dark.png" alt="设置中的 AI 助手页面" width="100%">
-</picture>
+<img src="images/mcp-settings-dark.png" alt="设置中的 AI 助手页面" width="100%">
 </p>
 
 ### 由您决定允许什么

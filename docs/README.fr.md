@@ -27,10 +27,7 @@
 Logiciel libre pour Linux destiné au scanner 3D 3DMakerpro **Fox** : numériser, nettoyer, mesurer et exporter. Écrit en Rust.
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/edit-light.png">
-  <img src="images/edit-dark.png" alt="Volpe Studio avec le modèle terminé d'une figurine d'ours" width="100%">
-</picture>
+<img src="images/edit-dark.png" alt="Volpe Studio avec le modèle terminé d'une figurine d'ours" width="100%">
 <br>
 <sub>Une figurine d'ours numérisée avec le Fox et ouverte dans Volpe Studio. Les scans bruts ont été nettoyés, alignés et fusionnés <b>par un assistant IA au moyen du serveur MCP</b> de Volpe Studio. Il a aussi utilisé ses propres scripts : voir plus bas.</sub>
 </p>
@@ -54,14 +51,8 @@ Logiciel libre pour Linux destiné au scanner 3D 3DMakerpro **Fox** : numériser
 ## Du scan brut au modèle terminé, avec l'IA
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/before-light.png">
-  <img src="images/before-dark.png" alt="Scan brut" width="49%">
-</picture>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/after-light.png">
-  <img src="images/after-dark.png" alt="Après l'assistant IA" width="49%">
-</picture>
+<img src="images/before-dark.png" alt="Scan brut" width="49%">
+<img src="images/after-dark.png" alt="Après l'assistant IA" width="49%">
 <br>
 <sub><b>L'optimisation a été faite par un assistant IA avec MCP, et non par un simple clic dans le programme.</b> À gauche : un scan brut où le suivi a été perdu et où l'ours a été enregistré deux fois. À droite : le résultat. L'assistant a utilisé les outils MCP pour le premier alignement et la surface finale, et ses propres scripts pour replacer 940 images de trois scans, retirer l'arrière-plan et corriger le bout du nez et des pieds. Le dessous provient de deux scans antérieurs. Ces étapes sont désormais des outils MCP et des boutons du programme.</sub>
 </p>
@@ -134,10 +125,7 @@ Ouvrez **Fichier** > **Paramètres** > **Assistants IA**, appuyez sur **Copier**
 ```
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/mcp-settings-light.png">
-  <img src="images/mcp-settings-dark.png" alt="La page Assistants IA des paramètres" width="100%">
-</picture>
+<img src="images/mcp-settings-dark.png" alt="La page Assistants IA des paramètres" width="100%">
 </p>
 
 ### Vous décidez de ce qui est permis

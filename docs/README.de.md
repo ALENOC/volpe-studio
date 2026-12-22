@@ -27,10 +27,7 @@
 Freie Linux-Software für den 3D-Scanner 3DMakerpro **Fox**: scannen, bereinigen, messen und exportieren. In Rust geschrieben.
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/edit-light.png">
-  <img src="images/edit-dark.png" alt="Volpe Studio mit dem fertigen Modell einer Bärenfigur" width="100%">
-</picture>
+<img src="images/edit-dark.png" alt="Volpe Studio mit dem fertigen Modell einer Bärenfigur" width="100%">
 <br>
 <sub>Eine mit dem Fox gescannte Bärenfigur, geöffnet in Volpe Studio. Die Rohscans wurden <b>von einem KI-Assistenten über den MCP-Server</b> von Volpe Studio bereinigt, ausgerichtet und vereint. Er nutzte auch eigene Skripte: siehe unten.</sub>
 </p>
@@ -54,14 +51,8 @@ Freie Linux-Software für den 3D-Scanner 3DMakerpro **Fox**: scannen, bereinigen
 ## Vom Rohscan zum fertigen Modell, mit KI
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/before-light.png">
-  <img src="images/before-dark.png" alt="Rohscan" width="49%">
-</picture>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/after-light.png">
-  <img src="images/after-dark.png" alt="Nach dem KI-Assistenten" width="49%">
-</picture>
+<img src="images/before-dark.png" alt="Rohscan" width="49%">
+<img src="images/after-dark.png" alt="Nach dem KI-Assistenten" width="49%">
 <br>
 <sub><b>Die Optimierung hat ein KI-Assistent mit MCP durchgeführt, nicht ein einzelner Klick im Programm.</b> Links: ein Rohscan, bei dem die Verfolgung verloren ging und der Bär doppelt aufgenommen wurde. Rechts: das Ergebnis. Der Assistent nutzte die MCP-Werkzeuge für die erste Ausrichtung und die endgültige Oberfläche sowie eigene Skripte, um 940 Bilder aus drei Scans neu zu platzieren, den Hintergrund zu entfernen und die Spitzen von Nase und Füßen zu korrigieren. Die Unterseite stammt aus zwei früheren Scans. Diese Schritte sind jetzt MCP-Werkzeuge und Schaltflächen im Programm.</sub>
 </p>
@@ -134,10 +125,7 @@ Er steuert nicht das Programmfenster und führt keinen Handscan durch. Er arbeit
 ```
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/mcp-settings-light.png">
-  <img src="images/mcp-settings-dark.png" alt="Die Seite KI-Assistenten in den Einstellungen" width="100%">
-</picture>
+<img src="images/mcp-settings-dark.png" alt="Die Seite KI-Assistenten in den Einstellungen" width="100%">
 </p>
 
 ### Sie bestimmen, was erlaubt ist

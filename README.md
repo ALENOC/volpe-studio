@@ -27,10 +27,7 @@
 Free Linux software for the 3DMakerpro **Fox** 3D scanner: scan, clean up, measure and export. Written in Rust.
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/edit-light.png">
-  <img src="docs/images/edit-dark.png" alt="Volpe Studio with the finished model of a bear figurine" width="100%">
-</picture>
+<img src="docs/images/edit-dark.png" alt="Volpe Studio with the finished model of a bear figurine" width="100%">
 <br>
 <sub>A bear figurine scanned with the Fox, open in Volpe Studio. The raw scans were cleaned up, aligned and merged <b>by an AI assistant through the MCP server</b> of Volpe Studio. It also used scripts of its own: see below.</sub>
 </p>
@@ -54,14 +51,8 @@ Free Linux software for the 3DMakerpro **Fox** 3D scanner: scan, clean up, measu
 ## From raw scan to finished model, with AI
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/before-light.png">
-  <img src="docs/images/before-dark.png" alt="Raw scan" width="49%">
-</picture>
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/after-light.png">
-  <img src="docs/images/after-dark.png" alt="After the AI assistant" width="49%">
-</picture>
+<img src="docs/images/before-dark.png" alt="Raw scan" width="49%">
+<img src="docs/images/after-dark.png" alt="After the AI assistant" width="49%">
 <br>
 <sub><b>The optimization was done by an AI assistant with MCP, not by a single click in the program.</b> Left: one raw scan in which tracking was lost and the bear was recorded twice. Right: the result. The assistant used the MCP tools for the first alignment and for the final surface, and scripts of its own to place 940 frames of three scans again, remove the background and correct the tips of the nose and feet. The underside comes from two earlier scans. These steps are now MCP tools and buttons of the program.</sub>
 </p>
@@ -134,10 +125,7 @@ Open **File** > **Settings** > **AI assistants**, press **Copy** and paste the t
 ```
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/mcp-settings-light.png">
-  <img src="docs/images/mcp-settings-dark.png" alt="The AI assistants page of the settings" width="100%">
-</picture>
+<img src="docs/images/mcp-settings-dark.png" alt="The AI assistants page of the settings" width="100%">
 </p>
 
 ### You decide what is allowed
