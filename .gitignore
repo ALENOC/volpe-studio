@@ -1,0 +1,11 @@
+# Build output
+**/target/
+
+# Debian package output
+/dist/
+
+# Probe output
+fox_probe/
+
+# Python cache
+__pycache__/

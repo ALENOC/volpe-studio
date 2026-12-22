@@ -1,0 +1,73 @@
+name: Scan problem
+description: The scanner is not found, tracking is lost, or the model comes out wrong.
+labels: [scan]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove serial numbers from text and pictures, and do not attach your calibration file.
+  - type: input
+    id: version
+    attributes:
+      label: Volpe Studio version
+      description: Shown at the bottom right of the window.
+      placeholder: 0.5.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Ubuntu 24.04, Wayland
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What goes wrong?
+      multiple: true
+      options:
+        - The scanner is not found
+        - No depth or very few points
+        - Tracking is lost
+        - Parts of the object are doubled or shifted
+        - Background or dirty edges in the model
+        - Wrong dimensions
+        - The live view is slow or stuck
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: motion
+    attributes:
+      label: How did you scan?
+      options:
+        - I moved the scanner around the object
+        - The scanner stood still and I turned the object
+        - Turntable
+        - Not applicable
+    validations:
+      required: true
+  - type: input
+    id: object
+    attributes:
+      label: Object
+      description: Size, material and color, distance from the scanner and from what is behind it.
+      placeholder: 12 cm, matte white plastic, 30 cm away, wall 40 cm behind it
+  - type: input
+    id: settings
+    attributes:
+      label: Settings
+      placeholder: brightness 3, sensitivity 5, standard detail, ignore background on
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened and what did you expect?
+      description: A screenshot helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: frames
+    attributes:
+      label: Frames file (optional)
+      description: |
+        The `.frames` file beside the PLY in `~/Volpe_Scans` lets the scan be replayed. It contains the shape of what you scanned. It is usually too large to attach: paste a link to it if you want to share it.

@@ -1,0 +1,10 @@
+[package]
+name = "volpe-recon"
+description = "Registration for Volpe Studio: vertex/normal maps, projective ICP, RANSAC absolute orientation, pose-graph optimization"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+volpe-geom = { path = "../volpe-geom" }
+volpe-tsdf = { path = "../volpe-tsdf" }

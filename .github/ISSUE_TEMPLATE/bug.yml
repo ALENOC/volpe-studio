@@ -1,0 +1,31 @@
+name: Other bug
+description: Editing, files, interface, installation, command line.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Volpe Studio version
+      description: Shown at the bottom right of the window.
+      placeholder: 0.5.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Ubuntu 24.04, Wayland
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What to do to see the problem, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error text or screenshot
+      description: Starting `volpe-gui` from a terminal may show more.

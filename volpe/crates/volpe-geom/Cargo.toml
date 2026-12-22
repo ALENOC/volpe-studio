@@ -1,0 +1,8 @@
+[package]
+name = "volpe-geom"
+description = "Geometry and point-cloud math for Volpe Studio: linear algebra, poses, kd-tree, normals, filters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

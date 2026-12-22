@@ -1,0 +1,12 @@
+[package]
+name = "volpe-oneshot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Single-shot coded light depth for the Fox scanner (independent implementation)"
+
+[dependencies]
+volpe-geom = { path = "../volpe-geom" }
+
+[dev-dependencies]
+serde_json = "1"

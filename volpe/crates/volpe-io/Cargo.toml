@@ -1,0 +1,11 @@
+[package]
+name = "volpe-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PLY, STL, OBJ and ASC/XYZ import and export for Volpe Studio"
+
+[dependencies]
+
+[dev-dependencies]
+zune-jpeg = "0.4"

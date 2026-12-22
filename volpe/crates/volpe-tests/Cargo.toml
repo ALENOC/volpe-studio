@@ -1,0 +1,21 @@
+[package]
+name = "volpe-tests"
+description = "End-to-end tests for Volpe Studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+volpe-core = { path = "../volpe-core" }
+volpe-io = { path = "../volpe-io" }
+volpe-oneshot = { path = "../volpe-oneshot" }
+volpe-tsdf = { path = "../volpe-tsdf" }
+volpe-geom = { path = "../volpe-geom" }
+volpe-recon = { path = "../volpe-recon" }
+volpe-mesh = { path = "../volpe-mesh" }
+volpe-device = { path = "../volpe-device" }
+volpe-cli = { path = "../volpe-cli" }
+
+[dev-dependencies]
+zune-jpeg = "0.4"

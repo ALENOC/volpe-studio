@@ -1,0 +1,10 @@
+name: Idea or translation
+description: A feature you miss, or better wording in a language.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+    validations:
+      required: true

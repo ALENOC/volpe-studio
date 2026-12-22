@@ -1,0 +1,11 @@
+[package]
+name = "volpe-uvc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Linux UVC access for Volpe Studio: sysfs discovery, Sonix extension unit, MJPEG capture"
+
+[dependencies]
+volpe-core = { path = "../volpe-core" }
+libc = "0.2"
+v4l = "0.14"

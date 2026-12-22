@@ -1,0 +1,21 @@
+[package]
+name = "volpe-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Volpe Studio command line: probe, capture, decode, convert, fuse"
+
+[[bin]]
+name = "volpe"
+path = "src/main.rs"
+
+[dependencies]
+volpe-core = { path = "../volpe-core" }
+volpe-uvc = { path = "../volpe-uvc" }
+volpe-io = { path = "../volpe-io" }
+volpe-geom = { path = "../volpe-geom" }
+volpe-mesh = { path = "../volpe-mesh" }
+volpe-oneshot = { path = "../volpe-oneshot" }
+volpe-recon = { path = "../volpe-recon" }
+volpe-tsdf = { path = "../volpe-tsdf" }
+volpe-device = { path = "../volpe-device" }

@@ -1,0 +1,12 @@
+[package]
+name = "volpe-mesh"
+description = "Triangle mesh post-processing for Volpe Studio: smoothing, decimation and hole filling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+volpe-core = { path = "../volpe-core" }
+volpe-geom = { path = "../volpe-geom" }
+volpe-io = { path = "../volpe-io" }

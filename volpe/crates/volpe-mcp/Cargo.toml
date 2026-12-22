@@ -1,0 +1,19 @@
+[package]
+name = "volpe-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MCP server (stdio) that exposes the Volpe Studio operations to agents"
+
+[[bin]]
+name = "volpe-mcp"
+path = "src/main.rs"
+
+[dependencies]
+volpe-cli = { path = "../volpe-cli" }
+volpe-core = { path = "../volpe-core" }
+volpe-device = { path = "../volpe-device" }
+volpe-io = { path = "../volpe-io" }
+volpe-oneshot = { path = "../volpe-oneshot" }
+volpe-tsdf = { path = "../volpe-tsdf" }
+serde_json = "1"

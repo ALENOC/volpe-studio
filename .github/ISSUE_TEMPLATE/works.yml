@@ -1,0 +1,36 @@
+name: It works on my Fox
+description: Say what you tried. Good news narrows down the untested part.
+labels: [report]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Volpe Studio version
+      description: Shown at the bottom right of the window.
+      placeholder: 0.5.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Ubuntu 24.04, Wayland
+    validations:
+      required: true
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: What worked
+      options:
+        - label: Scanner found, preview with depth
+        - label: Scan moving the scanner
+        - label: Scan turning the object
+        - label: Camera B and texture
+        - label: Motorized turntable, USB
+        - label: Motorized turntable, Bluetooth
+        - label: Mobile project (.jmis) from a phone
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: For example, dimensions measured on the object and on the model.

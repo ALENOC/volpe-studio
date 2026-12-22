@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["crates/volpe-core", "crates/volpe-uvc", "crates/volpe-io", "crates/volpe-oneshot", "crates/volpe-tsdf", "crates/volpe-geom", "crates/volpe-recon", "crates/volpe-mesh", "crates/volpe-tests", "crates/volpe-device", "crates/volpe-cli", "crates/volpe-mcp", "crates/volpe-gui"]
+
+[workspace.package]
+version = "0.5.0-beta.1"
+edition = "2021"
+license = "GPL-3.0-or-later"

@@ -1,0 +1,16 @@
+[package]
+name = "volpe-device"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Fox scanner capture: two Sonix UVC cameras, MJPEG decoding, image pairs"
+
+[dependencies]
+volpe-core = { path = "../volpe-core" }
+volpe-uvc = { path = "../volpe-uvc" }
+libc = "0.2"
+zune-jpeg = "0.4"
+v4l = "0.14"
+
+[dev-dependencies]
+jpeg-encoder = "0.6"

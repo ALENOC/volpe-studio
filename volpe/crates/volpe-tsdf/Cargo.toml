@@ -1,0 +1,8 @@
+[package]
+name = "volpe-tsdf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "TSDF fusion of depth maps (independent implementation of the observed behaviour)"
+
+[dependencies]

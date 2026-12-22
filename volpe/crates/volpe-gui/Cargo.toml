@@ -1,0 +1,22 @@
+[package]
+name = "volpe-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Volpe Studio GUI: Fox scanner workflow with a custom design (egui + glow)"
+
+[[bin]]
+name = "volpe-gui"
+path = "src/main.rs"
+
+[dependencies]
+volpe-cli = { path = "../volpe-cli" }
+volpe-core = { path = "../volpe-core" }
+volpe-device = { path = "../volpe-device" }
+volpe-geom = { path = "../volpe-geom" }
+volpe-io = { path = "../volpe-io" }
+volpe-mesh = { path = "../volpe-mesh" }
+volpe-oneshot = { path = "../volpe-oneshot" }
+volpe-recon = { path = "../volpe-recon" }
+volpe-tsdf = { path = "../volpe-tsdf" }
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "clipboard"] }
