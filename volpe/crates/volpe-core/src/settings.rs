@@ -108,6 +108,14 @@ pub struct Settings {
     pub sensitivity: u8,
     pub calib_path: String,
     pub lan_port: u16,
+    /// Assistants may run the tools of the MCP server.
+    pub mcp_enabled: bool,
+    /// The MCP server may use the connected scanner.
+    pub mcp_scanner: bool,
+    /// The MCP server may send pictures of the models to the assistant.
+    pub mcp_images: bool,
+    /// Folder the MCP server is limited to, empty for no limit.
+    pub mcp_folder: String,
     /// Bumped on every mutation so observers can detect changes.
     pub revision: u64,
 }
@@ -166,6 +174,10 @@ impl Default for Settings {
             sensitivity: 5,
             calib_path: String::new(),
             lan_port: 8765,
+            mcp_enabled: true,
+            mcp_scanner: true,
+            mcp_images: false,
+            mcp_folder: String::new(),
             revision: 0,
         }
     }
@@ -214,6 +226,19 @@ fn unescape_recent(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `$XDG_CONFIG_HOME`, falling back to `~/.config`.
+pub fn config_root() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| {
+        std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join(".config")
+    })
+}
+
+/// Settings file shared by the programs: `volpe-studio/settings.conf` in [`config_root`].
+pub fn default_path() -> std::path::PathBuf {
+    config_root().join("volpe-studio").join("settings.conf")
 }
 
 impl Settings {
@@ -328,6 +353,10 @@ impl Settings {
                     }
                 }
                 "calib_path" => s.calib_path = v.to_string(),
+                "mcp_enabled" => b(&mut s.mcp_enabled),
+                "mcp_scanner" => b(&mut s.mcp_scanner),
+                "mcp_images" => b(&mut s.mcp_images),
+                "mcp_folder" => s.mcp_folder = v.to_string(),
                 "lan_port" => {
                     if let Ok(n) = v.parse::<u16>() {
                         if n > 0 {
@@ -406,6 +435,10 @@ impl Settings {
         t.push_str(&format!("sensitivity={}\n", self.sensitivity));
         t.push_str(&format!("calib_path={}\n", self.calib_path));
         t.push_str(&format!("lan_port={}\n", self.lan_port));
+        t.push_str(&format!("mcp_enabled={}\n", bool_tok(self.mcp_enabled)));
+        t.push_str(&format!("mcp_scanner={}\n", bool_tok(self.mcp_scanner)));
+        t.push_str(&format!("mcp_images={}\n", bool_tok(self.mcp_images)));
+        t.push_str(&format!("mcp_folder={}\n", self.mcp_folder.replace(['\n', '\r'], " ")));
         t
     }
 
@@ -422,7 +455,10 @@ impl Settings {
         if let Some(dir) = p.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, self.to_text()).map_err(|e| e.to_string())
+        // Replaced in one step: the MCP server may be reading it.
+        let target = p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        let draft = target.with_extension(format!("{}.tmp", std::process::id()));
+        std::fs::write(&draft, self.to_text()).and_then(|()| std::fs::rename(&draft, &target)).map_err(|e| e.to_string())
     }
 }
 
@@ -490,6 +526,8 @@ mod tests {
         s.unit = Unit::Inch;
         s.dark_theme = false;
         s.fast_scan = true;
+        s.mcp_scanner = false;
+        s.mcp_folder = "/tmp/a=b".into();
         s.calib_path = "/tmp/calib_JMM8000001.txt".to_string();
         s.push_recent_file("/a.ply");
         s.push_recent_project("/proj");
@@ -499,7 +537,8 @@ mod tests {
         assert_eq!(back.language, "it");
         assert_eq!(back.unit, Unit::Inch);
         assert!(!back.dark_theme);
-        assert!(back.fast_scan);
+        assert!(back.fast_scan && back.mcp_enabled && !back.mcp_scanner);
+        assert_eq!(back.mcp_folder, "/tmp/a=b");
         assert_eq!(back.recent_files, vec!["/a.ply".to_string()]);
         assert_eq!(back.recent_projects, vec!["/proj".to_string()]);
     }

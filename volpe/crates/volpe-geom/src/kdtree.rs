@@ -115,6 +115,18 @@ impl<'a> KdTree<'a> {
         (best != usize::MAX).then_some(best)
     }
 
+    /// Nearest point to `q` no farther than `reach`. Much quicker than
+    /// [`Self::nearest`] for points far from everything.
+    pub fn nearest_within(&self, q: [f32; 3], reach: f64) -> Option<usize> {
+        if self.root < 0 || !(reach > 0.0) || !q.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        let mut best = usize::MAX;
+        let mut best_d = reach * reach;
+        self.search(self.root, q, &mut best, &mut best_d);
+        (best != usize::MAX).then_some(best)
+    }
+
     fn search(&self, node: i32, q: [f32; 3], best: &mut usize, best_d: &mut f64) {
         if node < 0 {
             return;

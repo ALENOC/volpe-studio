@@ -11,12 +11,17 @@
 //! - `volpe convert IN OUT`: convert between PLY, OBJ, STL, ASC and XYZ (by extension).
 //! - `volpe fuse --fx F --fy F --cx F --cy F [--voxel MM] [--min-weight W] [--mesh] OUT DEPTH.pfm...`:
 //!   fuse depth maps (PFM, millimetres, identity poses) and write the point cloud or mesh.
+//! - `volpe check FILE`: how good a scan is and what to do next.
+//! - `volpe clean [--share S] IN OUT`: drop background and loose pieces.
+//! - `volpe repair [--voxel MM] OUT.ply SCAN.ply...`: undo a doubled scan or combine scans,
+//!   from the frames stored beside them.
+//! - `volpe complete OUT MAIN DONOR`: add to a scan only what it lacks.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use volpe_cli::{
-    align_meshes, capture, convert, decode_depth, err, fuse, inspect_mesh, measure_mesh, probe,
+    align_meshes, capture, check_scan, clean_scan, complete_scan, convert, repair_scans, decode_depth, err, fuse, inspect_mesh, measure_mesh, probe,
     process_mesh, AlignArgs, AlignMethodCli, FuseArgs, MeasureArgs, ProcessArgs,
 };
 use volpe_cli::reconstruct;
@@ -151,6 +156,9 @@ fn cmd_reconstruct(mut args: Vec<String>, live: bool) -> Result<(), String> {
     };
     println!("{} points from {} tracked frames ({} recovered, {} without depth, {} lost) -> {path}",
         report.points, report.tracked, report.recovered, report.no_depth, report.lost);
+    if report.doubled > 3 {
+        println!("{}% of the surface was recorded twice: volpe repair OUT.ply SCAN.ply", report.doubled);
+    }
     if report.loop_closures > 0 {
         println!("{} loop constraints applied before fusion", report.loop_closures);
     }
@@ -220,9 +228,10 @@ fn cmd_info(args: Vec<String>) -> Result<(), String> {
 }
 
 fn cmd_process(mut args: Vec<String>) -> Result<(), String> {
-    let usage = "usage: volpe process [--outliers] [--poisson] [--islands RATIO] [--fill-holes N] [--curved-holes] [--smooth ITERS] [--pin-boundary] [--simplify TARGET] [--drop-floor] [--weld TOL] IN OUT";
+    let usage = "usage: volpe process [--outliers] [--poisson] [--detail 16-384] [--islands RATIO] [--fill-holes N] [--curved-holes] [--smooth ITERS] [--pin-boundary] [--simplify TARGET] [--drop-floor] [--weld TOL] IN OUT";
     let outliers = switch(&mut args, "--outliers");
     let poisson = switch(&mut args, "--poisson");
+    let detail = flag(&mut args, "--detail").map(|v| v.parse::<usize>()).transpose().map_err(err)?;
     let islands_ratio = flag(&mut args, "--islands").map(|v| v.parse::<f64>()).transpose().map_err(err)?;
     let fill_holes = flag(&mut args, "--fill-holes").map(|v| v.parse::<usize>()).transpose().map_err(err)?;
     let curved_holes = switch(&mut args, "--curved-holes");
@@ -239,6 +248,7 @@ fn cmd_process(mut args: Vec<String>) -> Result<(), String> {
         output: PathBuf::from(output),
         outliers,
         poisson,
+        detail,
         islands_ratio,
         fill_holes,
         curved_holes,
@@ -249,6 +259,64 @@ fn cmd_process(mut args: Vec<String>) -> Result<(), String> {
         weld_tol,
     })?;
     println!("{} vertices, {} faces -> {output}", r.vertices, r.faces);
+    Ok(())
+}
+
+fn cmd_check(args: Vec<String>) -> Result<(), String> {
+    let [input] = args.as_slice() else {
+        return Err("usage: volpe check FILE".into());
+    };
+    let c = check_scan(Path::new(input))?;
+    println!("points={} triangles={} size={:.1} x {:.1} x {:.1} mm spacing={:.2} mm", c.points, c.triangles, c.size_mm[0], c.size_mm[1], c.size_mm[2], c.spacing_mm);
+    if let Some(d) = c.doubled {
+        println!("recorded twice: {:.1}% of the surface", d * 100.0);
+    }
+    println!("loose parts: {} ({:.1}%)", c.loose_parts, c.loose_share * 100.0);
+    if c.triangles > 0 {
+        println!("open edges: {}", c.open_edges);
+    }
+    if let Some((frames, jumps)) = c.frames {
+        println!("stored frames: {frames}, sudden jumps: {jumps}");
+    }
+    c.advice.iter().for_each(|a| println!("- {}", a.text()));
+    Ok(())
+}
+
+fn cmd_clean(mut args: Vec<String>) -> Result<(), String> {
+    let share = flag(&mut args, "--share").map_or(Ok(0.2), |v| v.parse()).map_err(err)?;
+    let [input, output] = args.as_slice() else {
+        return Err("usage: volpe clean [--share 0-1] IN OUT".into());
+    };
+    println!("removed {} -> {output}", clean_scan(Path::new(input), Path::new(output), share)?);
+    Ok(())
+}
+
+fn cmd_repair(mut args: Vec<String>) -> Result<(), String> {
+    let voxel = flag(&mut args, "--voxel").map(|v| v.parse::<f32>()).transpose().map_err(err)?;
+    let [output, scans @ ..] = args.as_slice() else {
+        return Err("usage: volpe repair [--voxel MM] OUT.ply SCAN.ply...".into());
+    };
+    if scans.is_empty() {
+        return Err("name at least one scan".into());
+    }
+    if Path::new(output).exists() {
+        return Err(format!("{output} exists already"));
+    }
+    let scans: Vec<PathBuf> = scans.iter().map(PathBuf::from).collect();
+    let done = repair_scans(&scans, voxel, Path::new(output), &|_| ())?;
+    for (scan, (used, all)) in scans.iter().zip(&done.used) {
+        println!("{}: {used} of {all} frames used", scan.display());
+    }
+    println!("recorded twice: {:.1}% before, {:.1}% now", done.before * 100.0, done.after * 100.0);
+    println!("{} points -> {output}", done.mesh.positions.len());
+    Ok(())
+}
+
+fn cmd_complete(args: Vec<String>) -> Result<(), String> {
+    let [output, main, donor] = args.as_slice() else {
+        return Err("usage: volpe complete OUT MAIN DONOR".into());
+    };
+    println!("added {} points -> {output}", complete_scan(Path::new(main), Path::new(donor), Path::new(output))?);
     Ok(())
 }
 
@@ -421,7 +489,7 @@ fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
         eprintln!(
-            "usage: volpe <probe|capture|decode|scan|reconstruct|texture|convert|fuse|info|process|align|measure|calib|turntable|receive> ...   (volpe {})",
+            "usage: volpe <probe|capture|decode|scan|reconstruct|texture|convert|fuse|info|process|check|clean|repair|complete|align|measure|calib|turntable|receive> ...   (volpe {})",
             env!("CARGO_PKG_VERSION")
         );
         return ExitCode::from(2);
@@ -438,6 +506,10 @@ fn main() -> ExitCode {
         "fuse" => cmd_fuse(args),
         "info" => cmd_info(args),
         "process" => cmd_process(args),
+        "check" => cmd_check(args),
+        "clean" => cmd_clean(args),
+        "repair" => cmd_repair(args),
+        "complete" => cmd_complete(args),
         "align" => cmd_align(args),
         "measure" => cmd_measure(args),
         "calib" => cmd_calib(args),

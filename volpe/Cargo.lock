@@ -2604,6 +2604,7 @@ dependencies = [
  "volpe-core",
  "volpe-device",
  "volpe-io",
+ "volpe-mesh",
  "volpe-oneshot",
  "volpe-tsdf",
 ]

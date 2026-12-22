@@ -166,6 +166,7 @@ fn cli_process_align_measure_and_info_roundtrip() {
         output: out.clone(),
         outliers: false,
         poisson: false,
+        detail: None,
         islands_ratio: None,
         fill_holes: None,
         curved_holes: false,

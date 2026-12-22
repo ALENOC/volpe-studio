@@ -1,226 +1,163 @@
 <p align="center">
-  <img src="assets/volpe.png" alt="Volpe Studio" width="160">
+  <img src="assets/volpe.png" alt="Volpe Studio" width="120">
 </p>
 
-# Volpe Studio
+<h1 align="center">Volpe Studio</h1>
 
-Free Linux software for the 3DMakerpro **Fox** 3D scanner: capture, live scanning,
-editing, measuring and export, written in Rust.
+<p align="center">
+  <b>English</b> |
+  <a href="docs/README.it.md">Italiano</a> |
+  <a href="docs/README.de.md">Deutsch</a> |
+  <a href="docs/README.fr.md">Français</a> |
+  <a href="docs/README.es.md">Español</a> |
+  <a href="docs/README.pt.md">Português</a> |
+  <a href="docs/README.zh.md">简体中文</a>
+</p>
 
-> **This is a beta.** It has been tested with one Fox, on Ubuntu, by one person. Expect
-> rough edges, keep copies of what matters, and please
-> [report what does not work](#report-a-problem).
+Free Linux software for the 3DMakerpro **Fox** 3D scanner: scan, clean up, measure and export. Written in Rust.
 
-> **You need the calibration file of your own scanner** (`calib_<serial number>.txt`).
-> Volpe Studio cannot create or download it, and nothing can be scanned without it.
-> Opening, editing and measuring existing models works without a scanner.
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/edit-light.png">
+  <img src="docs/images/edit-dark.png" alt="Volpe Studio with the finished model of a bear figurine" width="100%">
+</picture>
+<br>
+<sub>A bear figurine scanned with the Fox, open in Volpe Studio. The raw scans were cleaned up, aligned and merged <b>by an AI assistant through the MCP server</b> of Volpe Studio. It also used scripts of its own: see below.</sub>
+</p>
 
-Three interfaces over the same operations:
+> **This is a beta.** It has been tested with one Fox, on one Ubuntu computer. Keep copies of what matters.
+>
+> **You need the calibration file of your own scanner** (`calib_<serial number>.txt`). Volpe Studio cannot create or download it, and cannot scan without it. If you do not have it, ask whoever sold or made your scanner. Opening, editing and measuring models works without a scanner.
 
-- **GUI** (`volpe-gui`): Handheld, Turntable and Edit modes around a software
-  rendered 3D view, with dark and light themes in seven languages.
-- **CLI** (`volpe`): `probe`, `capture`, `decode`, `scan`, `reconstruct`, `texture`, `convert`, `fuse`, `info`, `process`, `align`, `measure`, `calib`, `turntable`, `receive`.
-- **MCP** (`volpe-mcp`): stdio server with 13 stateless tools for AI agent control.
+## What it does
 
-## Features
+- **Scan** by hand or on a turntable, with a live 3D preview
+- **Clean up**: background, stray points, loose pieces, holes, smoothing
+- **Repair** a scan in which the object was recorded twice
+- **Combine** several scans of the same object into one model
+- **Measure** distances, angles, areas, volumes, sections and wall thickness
+- **Texture** from ordinary photos (the Fox itself sees only shades of gray)
+- **Export** to PLY, OBJ, STL, XYZ, ASC and OFF, for 3D printing or CAD
+- **Work with AI assistants** through the built-in MCP server
+- Seven languages, dark and light themes
 
-| Area | What it does |
-|---|---|
-| Device | detects the Fox cameras, reads the serial number (flash or USB serial string), identifies the model |
-| Brightness | 9 exposure/gain levels applied to both cameras, plus live preview exposure slider and overexposure warning |
-| Capture | synchronized A/B image pairs, saved as PGM/PPM with previews |
-| Depth | calibrated single-frame Fox decoding (Fast and Fine quality) from camera A to a sparse PFM in millimetres |
-| Scan | continuous preview with countdown timer, distance bar and live recording, sensitivity levels, texture-assisted tracking, steadier stitching, up to 5000 frames, replay of saved sequences |
-| Frames | every scan keeps its registered frames: view one, leave some out, realign, rebuild, split into a new object, copy or move to another scan |
-| Turntable & Light | rotation and rotation-plus-tilt turntables over USB serial or Bluetooth LE, programmed courses, recognition of the empty turntable, ring-light control |
-| Fusion | TSDF integration of PFM depth maps, point cloud or marching-cubes mesh |
-| Processing | outlier removal, screened Poisson, islands, flat/domed/blended holes, pinned smoothing, QEM simplify, 6-axis/drop/mirror/weld |
-| Alignment | automatic scale-independent search over several objects, side-by-side matching by points, plane clip and reorient |
-| Measurement | straight and along-surface distance, angle, polyline, enclosed area, volume of an object, of a selection or of both sides of a cut, point-to-plane, multi-loop cross-sections, wall thickness, curvature, CSV export |
-| Texture | camera-B vertex observations, multi-view atlas export and single-atlas OBJ display, texture from phone or camera photos placed by matching points |
-| 3D view | software rasterizer with Points/Wireframe/Face/Face+Edge, Flat/Smooth shading, backface culling, hole/bbox/plane/section overlays, keyboard shortcuts |
-| Project layers | organize meshes and point clouds in nested groups with saved measurements, camera view, pose and atlas; import of `.scanproj` and mobile `.jmis` projects (zip or 7z) and of single `.rscan` scans |
-| Export & LAN | PLY, OBJ (+MTL), STL, ASC/XYZ format conversion and big-endian TCP LAN batch receiver (`volpe receive`) |
-| Calibration | offline calibration store by serial number (`CalibStore`), calibration/device file validation, undistortion preview |
-| Settings | appearance, units, scan delay, shortcuts and language (English, Italian, German, French, Spanish, Portuguese, simplified Chinese), mm/inch units |
+## From raw scan to finished model, with AI
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/before-light.png">
+  <img src="docs/images/before-dark.png" alt="Raw scan" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/after-light.png">
+  <img src="docs/images/after-dark.png" alt="After the AI assistant" width="49%">
+</picture>
+<br>
+<sub><b>The optimization was done by an AI assistant with MCP, not by a single click in the program.</b> Left: one raw scan in which tracking was lost and the bear was recorded twice. Right: the result. The assistant used the MCP tools for the first alignment and for the final surface, and scripts of its own to place 940 frames of three scans again, remove the background and correct the tips of the nose and feet. The underside comes from two earlier scans. These steps are now MCP tools and buttons of the program.</sub>
+</p>
 
 ## Install
 
-Download the `.deb` for Ubuntu or Debian (amd64) from the
-[releases](https://github.com/ALENOC/volpe-studio/releases), then:
+Download the `.deb` for Ubuntu or Debian (amd64) from the [releases](https://github.com/ALENOC/volpe-studio/releases), then:
 
 ```bash
 sudo apt install ./volpe_*_amd64.deb
 ```
 
-`bash tools/make-deb.sh` builds the same package from source, in `dist/`. It installs
-the programs in `/usr/bin` and **Volpe Studio** in the applications menu.
-
 ## First scan
 
 1. Connect the scanner and import its calibration file from the **Device** menu.
-2. Choose **Handheld**. Keep the object at 25 to 40 cm with at least 5 cm of empty
-   space behind it, and lower the brightness until no red appears.
-3. If the scanner stands still and you turn the object, tick **Ignore the background**.
-4. Press **Scan** and move slowly. Green is what the scanner sees now, orange what it
-   already has. Flat faces need their edges in view.
-5. Press **Finish**. In **Edit**, **Process** turns the points into a surface.
+2. Choose **Handheld**. Keep the object 25 to 40 cm away and lower the brightness until no red appears.
+3. If the scanner stands still and you turn the object, tick **Ignore the background** and leave at least 5 cm of empty space behind the object.
+4. Press **Scan** and move slowly. If tracking is lost, go back to a part already scanned and wait.
+5. Press **Finish** and wait: this is when small drifts are corrected.
+6. In **Edit**, use **Process** to turn the points into a surface.
 
-The white lights of the Fox come on only while camera B is in use: tick **Record color
-(camera B)**. The shape comes from an infrared pattern that the eye does not see.
+If the object appears twice, open **Device** > **Scan frames** and press **Repair scan**: every frame is put in place again.
 
-## Build from source
+To complete the underside, scan the object again in another position. In **Edit** show both scans and press the large **Align** button. Then choose **Merge from frames (best quality)**, or **Fill only what the reference lacks** to add just the missing areas.
 
-Requires stable Rust (edition 2021) and ImageMagick (`magick`, used by `volpe-gui` for
-the window icon).
+## AI assistants: the MCP server
 
-```bash
-cd volpe
-cargo test --workspace
-cargo build --release
+MCP is a common way for AI assistants to use programs. Volpe Studio includes a server, `volpe-mcp`, that gives an assistant 18 tools. You ask in your own words, for example:
+
+- "This scan shows the object twice. Repair it and show me the result."
+- "Clean this scan, close the holes and save an STL for printing."
+- "Align these two scans, merge them and tell me how large the model is."
+- "How thick are the walls of this part? Measure a section at 20 mm."
+
+### What it can do
+
+| Tools | What they do |
+|---|---|
+| `check_scan` | say how good a scan is and what to do next |
+| `repair_scan` | put every frame in place again: undo a doubled object, or combine several scans into one with the best detail |
+| `complete_scan` | fill only the missing areas with another scan |
+| `clean_scan` | remove background and loose pieces |
+| `view_model` | look at the model: pictures from up to eight sides |
+| `process_mesh` | repair, smooth, simplify and rebuild a surface, with adjustable detail |
+| `align_meshes` | align two scans and merge them |
+| `measure_mesh` | area, volume, sections, wall thickness, curvature |
+| `mesh_info` | size, points and triangles of a model |
+| `convert` | change format: PLY, OBJ, STL, ASC, XYZ |
+| `fuse` | join depth maps into points or a surface |
+| `probe` `capture` | find the scanner and take image pairs |
+| `calib_store` `calib_parse` `device_validate` `brightness_levels` | read and store calibration files, list brightness levels |
+| `turntable_discover` | list the serial ports of turntables |
+
+A usual job: check the scan, repair it, fill what is missing, build the surface, look at the result.
+
+### What it cannot do
+
+It does not control the program window and does not run a handheld scan. It works on files: open the result in Volpe Studio to see it. It cannot invent what the scanner never saw: closed holes are a guess.
+
+### Connect an assistant
+
+Open **File** > **Settings** > **AI assistants**, press **Copy** and paste the text into the MCP settings of your assistant. **Check the server** tells you whether it works.
+
+```json
+{
+  "mcpServers": {
+    "volpe": { "command": "/usr/bin/volpe-mcp" }
+  }
+}
 ```
 
-## Quick use
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/mcp-settings-light.png">
+  <img src="docs/images/mcp-settings-dark.png" alt="The AI assistants page of the settings" width="100%">
+</picture>
+</p>
 
-```bash
-volpe probe                          # cameras and serial number
-volpe capture --out capture --pairs 4 --level 6
-volpe decode --calib /path/to/calibration.txt capture/pair_0000_A.pgm depth.pfm
-volpe scan --calib /path/to/calibration.txt --frames 16 scan.ply
-volpe info scan.ply                  # inspect vertices, faces, bbox, volume
-volpe process --fill-holes 24 --curved-holes --smooth 5 --pin-boundary --drop-floor scan.ply clean.ply
-volpe align --method fpfh --radius 5 --out merged.ply --merge fixed.ply moving.ply
-volpe measure --section 0,0,5,0,0,1 --thickness --curvature clean.ply
-volpe calib list ~/.local/share/volpe-studio/calib
-volpe turntable discover             # USB serial turntable / ring-light adapters
-volpe receive --port 19527 --out received
-volpe-gui                            # graphical interface
-```
+### You decide what is allowed
 
-Use the calibration for the connected unit. The decode command prints the four
-intrinsics flags for `volpe fuse` and accepts `--near` and `--far` in millimetres
-(default 200 and 650). In **Device > Calibration library**, enter the calibration in **Device file**,
-select a camera-A PGM, enter the output PFM path and choose **Decode depth**.
+- **Allow AI assistants** switches all tools on or off.
+- **Allow use of the scanner** covers the scanner and the turntable ports.
+- **Allow pictures of the models** is off at first. When it is on, the assistant can see what you scanned.
+- **Limit to a folder** keeps the tools inside one folder.
 
-In the GUI, import the calibration from the **Device** menu, then choose
-**Handheld** or **Turntable**. The preview opens with the options of the
-**Adjust** panel: brightness, detail, working range and camera-B color.
-**Scan** starts recording, **Pause** allows inspection, **Finish** saves the
-registered points as PLY and opens them in **Edit**. `--fine` selects the same
-fine decoding in `volpe scan` and `volpe reconstruct`, next to
-`--sensitivity 1-9`, `--steady` and `--track-texture` (needs camera B).
+The server runs on your computer, only when the assistant starts it, and opens no network port. What the tools answer (file names, sizes, the serial number of the scanner, the values of a calibration file) does reach the assistant, and possibly the company that runs it. The tools never replace a file that was there before. Check the result all the same.
 
-When the scanner stands still and you turn the object by hand, tick **Ignore the
-background** (`--ignore-background`) and leave at least 5 cm of empty space behind
-the object. Turntable mode always does this. While recording, the 3D view turns
-with the object: green is what the scanner sees now, orange what it already has.
-Drag to look from another side, double click to return to the scanner's view.
+## Limits to know
 
-`volpe reconstruct --calib FILE OUT.ply SCAN.frames` tracks a saved scan again.
+- Shiny, transparent and very dark objects leave holes: a matting spray helps.
+- Smooth round objects (a ball, a cylinder) give the tracking nothing to hold on to.
+- Fast movements can lose the tracking and record the object twice. **Repair scan** often corrects it, but not always.
+- Not yet verified: other Fox units, motorized turntables, the ring light, and projects made with a phone.
+- The translations need a review by native speakers.
 
-A scan saves its registered frames in a `.frames` file beside the PLY.
-**Device > Scan frames** lists them. Every change writes a new file, so undo and
-older projects keep working; delete the files you no longer need. Frames copied
-or moved to another scan keep the place they have in the 3D view, so align the
-two objects first.
+## Problems and ideas
 
-Right click an object or a group and choose **Unload from memory** to keep it in
-the list while its geometry waits on disk. The eye icon loads it again. Saving
-the project always includes unloaded objects.
+Open an [issue](https://github.com/ALENOC/volpe-studio/issues/new/choose) and pick the form that fits. Do not post your calibration file or your serial number, and remember that a `.frames` file contains the shape of what you scanned.
 
-In Turntable mode, **Recognize turntable** looks at the empty turntable and then
-keeps only what stands on it. **Device > Turntable** connects the motorized ones.
+## More
 
-**Device > Texture from photos** projects ordinary photos on a mesh: mark at
-least six details on the photo and on the model, then project the placed photos.
-
-The Chinese interface needs an installed font such as Noto Sans CJK.
-
-**Device > Saved frame tools** captures bursts and replays saved frames.
-
-Pass `--color` to `scan` or `reconstruct`, or tick the camera-B option, to save
-vertex observations. Replay reads the matching `*_B.ppm` beside each `*_A.pgm`
-or `*_A.pfm`. The Fox's second sensor records intensity. To bake an atlas, run
-**Apply photo texture** in the **Process** panel or
-`volpe texture --calib FILE --mesh MESH OUT_DIR FRAME...` with the original
-mesh coordinates and ordered camera-A frames. The output folder contains the
-OBJ, MTL and atlas image. Saving a project embeds the texture.
-
-In **Edit**, dragging orbits the view, Shift+drag pans and the wheel zooms.
-Ctrl+drag uses the active tool: select (freehand, rectangle, polygon, ellipse,
-connected surface or sphere), cut along a line, move, or measure. Alt+drag
-removes from the selection. The right side holds the **Process**, **Align** and
-**Orient** panels above the object list, which organizes models in nested
-groups. An OBJ with several diffuse materials opens as a group with one object
-per surface, and a group exports as one OBJ with separate maps. Diffuse maps can
-be PNG, baseline JPEG or Netpbm images.
-
-Capture and the flash read need read and write access to `/dev/videoN` (membership of
-the `video` group is normally enough). When the flash cannot be read or is blank, the
-serial number comes from the USB serial string in sysfs, which needs no special access.
-
-## The Fox in short
-
-- Two UVC cameras with a Sonix bridge (`SN9C285` in the flash header): `0c45:636a`
-  (camera A, NIR, sees the projected pattern) and `0c45:636b` (camera B, texture),
-  MJPEG 1280x720 at 10 fps, images rotated 180 degrees. Both sensors are monochrome:
-  the chroma of the JPEG frames is flat. The pattern projector is on while streaming.
-- 10-character serial number with prefix `JMM8`, read from the SPI flash of camera A
-  (address 0x1F100) through the Sonix extension unit
-  `{28f03370-6311-4a2e-ba2c-6890eb334016}`, selector 3. Some units leave that address
-  blank and carry the serial number only in the USB `iSerial` string, used as fallback.
-- Brightness on 9 levels that set exposure (V4L2 `exposure_time_absolute`, 20 to 156,
-  in 100 us units) and gain (0 to 60) of both cameras. Backlight compensation has a
-  range of 0..2 and no visible effect.
-
-## Status
-
-Tested with a connected Fox: detection of both cameras, serial number, brightness,
-paired capture, depth decoding, and handheld scans of a still scene and of an object
-turned by hand. With the scanner still at about 30 cm, repeated scans of a flat face
-agreed within a few hundredths of a millimeter and a step of about 3 mm measured 3.01 mm.
-
-Not verified yet:
-
-- other Fox units, and large dimensions against a reference;
-- motorized turntables and ring light (USB and Bluetooth LE), recognition of the
-  turntable, and the phone shutter;
-- how much sensitivity, texture tracking and steadier stitching help in moving scans;
-- mobile projects (`.jmis`) written by a phone: they are tested with files built from
-  the known layout;
-- the translations, which need review by native speakers.
-
-Not supported: password-protected archives, transparent textures, cloud accounts and
-downloading calibrations. Volpe Studio works offline.
-
-## Report a problem
-
-Open an [issue](https://github.com/ALENOC/volpe-studio/issues/new/choose) and pick the
-form that fits. For a scan that came out wrong, the `.frames` file saved beside the PLY
-in `~/Volpe_Scans` lets the problem be replayed exactly. It contains the shape of what
-you scanned: share it only if that is fine with you. Do not post your calibration file
-or your serial number.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for code and translations.
-
-## Layout
-
-```
-assets/       logo
-tools/        build, packaging and utility scripts
-volpe/        Rust workspace (core, uvc, io, oneshot, tsdf, device, cli, mcp, gui)
-```
+- [Manual: all functions, command line, build from source](docs/MANUAL.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## License
 
-Volpe Studio is free software: you can redistribute it and change it under the terms of
-the [GNU General Public License](LICENSE), version 3 or any later version. It comes
-without any warranty. Models you scan or edit with it are yours, with no conditions.
+Volpe Studio is free software under the [GNU GPL](LICENSE), version 3 or later, without any warranty. What you scan is yours. [The license explained in plain words](docs/license/en.md).
 
-The libraries it uses are listed with their licenses in
-[THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). The interface uses the Source
-Sans 3 typeface under the SIL Open Font License 1.1
-(`volpe/crates/volpe-gui/assets/fonts/LICENSE-SourceSans3.txt`).
-
-Independent project, not affiliated with or endorsed by 3DMakerpro. Product names belong
-to their owners and are used only to say which hardware is supported.
+Independent project, not affiliated with or endorsed by 3DMakerpro. Product names belong to their owners and only say which hardware is supported.

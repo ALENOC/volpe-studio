@@ -19,6 +19,7 @@ const MAX_GAP_EDGES: usize = 2_000;
 /// One entry of the processing list, in execution order.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Step {
+    Backdrop,
     Noise,
     Fusion,
     Islands,
@@ -29,11 +30,12 @@ pub enum Step {
 }
 
 impl Step {
-    pub const CLOUD: [Step; 2] = [Step::Noise, Step::Fusion];
+    pub const CLOUD: [Step; 3] = [Step::Backdrop, Step::Noise, Step::Fusion];
     pub const MESH: [Step; 5] = [Step::Islands, Step::Gaps, Step::Simplify, Step::Denoise, Step::Texture];
 
     pub fn name(self, s: &State) -> &'static str {
         match self {
+            Step::Backdrop => s.t("Remove background", "Rimuovi lo sfondo"),
             Step::Noise => s.t("Remove stray points", "Rimuovi punti isolati"),
             Step::Fusion => s.t("Build surface", "Crea superficie"),
             Step::Islands => s.t("Remove loose pieces", "Rimuovi parti staccate"),
@@ -46,6 +48,7 @@ impl Step {
 
     fn help(self, s: &State) -> &'static str {
         match self {
+            Step::Backdrop => s.t("Keeps the main object and drops smaller parts that do not touch it.", "Tiene l'oggetto principale ed elimina le parti piu' piccole che non lo toccano."),
             Step::Noise => s.t("Drops points that sit unusually far from their neighbors.", "Elimina i punti troppo lontani dai loro vicini."),
             Step::Fusion => s.t("Turns the point cloud into a continuous triangle mesh.", "Trasforma la nuvola di punti in una mesh continua."),
             Step::Islands => s.t("Deletes fragments that are not attached to the main surface.", "Elimina i frammenti non collegati alla superficie principale."),
@@ -59,6 +62,7 @@ impl Step {
     fn enabled(self, s: &mut State) -> &mut bool {
         let p = &mut s.process;
         match self {
+            Step::Backdrop => &mut p.main_part,
             Step::Noise => &mut p.noise,
             Step::Fusion => &mut p.fusion,
             Step::Islands => &mut p.islands,
@@ -73,7 +77,7 @@ impl Step {
         match self {
             Step::Noise => Some(0),
             Step::Fusion => Some(1),
-            Step::Islands => None,
+            Step::Islands | Step::Backdrop => None,
             Step::Gaps => Some(2),
             Step::Simplify => Some(3),
             Step::Denoise => Some(4),
@@ -84,6 +88,7 @@ impl Step {
 
 #[derive(Clone, Copy, Default)]
 struct Steps {
+    backdrop: bool,
     noise: Option<(usize, f64)>,
     fusion: Option<Fusion>,
     islands: bool,
@@ -108,7 +113,7 @@ pub fn planned(s: &State) -> Vec<Step> {
     let cloud = mesh.faces.is_empty();
     let surface = !cloud || p.fusion;
     [
-        (Step::Noise, cloud && p.noise), (Step::Fusion, cloud && p.fusion),
+        (Step::Backdrop, cloud && p.main_part), (Step::Noise, cloud && p.noise), (Step::Fusion, cloud && p.fusion),
         (Step::Islands, surface && p.islands), (Step::Gaps, surface && p.repair),
         (Step::Simplify, surface && p.simplify), (Step::Denoise, surface && p.denoise),
         (Step::Texture, !cloud && p.texture),
@@ -136,6 +141,7 @@ pub fn start(s: &mut State, steps: &[Step], tx: &Sender<WorkerMsg>, ctx: &egui::
     }
     let (p, cfg) = (&s.process, &s.settings.values);
     let plan = Steps {
+        backdrop: has(Step::Backdrop),
         noise: has(Step::Noise).then_some((p.noise_neighbors, p.noise_deviation)),
         fusion: has(Step::Fusion).then_some(Fusion {
             cells: p.fusion_cells,
@@ -224,7 +230,7 @@ fn options(ui: &mut egui::Ui, s: &mut State, step: Step, tx: &Sender<WorkerMsg>,
         }
         Step::Fusion => {
             theme::note(ui, s.t("Surface detail", "Dettaglio della superficie"));
-            let labels = [(64, s.t("Draft", "Bozza")), (96, s.t("Standard", "Standard")), (160, s.t("Fine", "Fine"))];
+            let labels = [(64, s.t("Draft", "Bozza")), (96, s.t("Standard", "Standard")), (160, s.t("Fine", "Fine")), (256, s.t("Finest", "Massimo"))];
             theme::segmented(ui, &mut s.process.fusion_cells, &labels);
         }
         Step::Gaps => {
@@ -258,7 +264,7 @@ fn options(ui: &mut egui::Ui, s: &mut State, step: Step, tx: &Sender<WorkerMsg>,
             }
         }
         Step::Texture => texture_options(ui, s, tx, ctx),
-        Step::Islands => {}
+        Step::Islands | Step::Backdrop => {}
     }
 }
 
@@ -368,6 +374,9 @@ fn apply(mut mesh: Mesh, steps: Steps) -> Result<Mesh, String> {
     }
     if mesh.uvs.is_some() && (steps.noise.is_some() || steps.fusion.is_some() || steps.target_faces.is_some()) {
         return Err(tr("These selected steps require a model without UV coordinates.").into());
+    }
+    if steps.backdrop {
+        volpe_cli::quality::keep_main(&mut mesh, 0.2);
     }
     if let Some((neighbors, deviation)) = steps.noise {
         if !mesh.faces.is_empty() {

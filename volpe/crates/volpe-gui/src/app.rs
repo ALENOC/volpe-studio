@@ -312,6 +312,7 @@ impl VolpeApp {
                     Err(e) => self.s.scan.turntable_status = e,
                 }
             }
+            WorkerMsg::Completed(revision, result) => panels::align::completed(&mut self.s, revision, result),
             WorkerMsg::Frames(layer, result) => panels::frames::finished(&mut self.s, layer, result),
             WorkerMsg::PhotoLoaded(path, image) => panels::photos::loaded(&mut self.s, path, image, ctx),
             WorkerMsg::ScansImported(epoch, result) => {
@@ -394,6 +395,10 @@ impl VolpeApp {
                         DialogTarget::Photo => panels::photos::load(&mut self.s, path, &self.tx, ctx),
                         DialogTarget::PhotoOutput => self.s.photos.output = s_path,
                         DialogTarget::ScanFolder => self.s.settings.values.saved_dir = s_path,
+                        DialogTarget::McpFolder => {
+                            self.s.settings.values.mcp_folder = s_path;
+                            self.s.settings.values.touch();
+                        }
                         DialogTarget::AlignMoving => self.s.align.moving_path = s_path,
                         DialogTarget::CalibFile => {
                             if self.s.calib.device_path.trim().is_empty() {

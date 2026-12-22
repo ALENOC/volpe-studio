@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc::Sender, Arc, Mutex};
 
 use eframe::egui;
-use volpe_cli::reconstruct::frames::{FrameInfo, FrameSet};
+use volpe_cli::reconstruct::{frames::{FrameInfo, FrameSet}, repair::{repair, Source}};
 use volpe_geom::pose::Pose;
 use volpe_io::Mesh;
 
@@ -40,6 +40,8 @@ pub enum FrameResult {
     Part { mesh: Mesh, path: PathBuf, rest: Option<(Mesh, PathBuf)> },
     /// Frames added to another scan. `rest` is the source when it changed, and
     /// holds nothing when every frame left it.
+    /// One object made of the frames of several, placed in the scene.
+    Merged { mesh: Mesh, path: PathBuf, place: Pose, from: Vec<u64>, text: String },
     Joined { target: u64, mesh: Mesh, path: PathBuf, rest: Option<Option<(Mesh, PathBuf)>> },
 }
 
@@ -78,6 +80,44 @@ fn join(
     };
     let path = save_beside(&all, &everything, target, "edit")?;
     Ok(FrameResult::Joined { target: id, mesh, path, rest })
+}
+
+/// What a repair achieved, in one line.
+fn summary(name: &str, done: &volpe_cli::reconstruct::repair::Repaired) -> String {
+    let (used, all) = done.used.iter().fold((0, 0), |sum, n| (sum.0 + n.0, sum.1 + n.1));
+    let share = |v: f64| format!("{:.1}%", v * 100.0);
+    format!("{name}: {}", crate::lang::say("{} of {} frames used, recorded twice {} before and {} now", &[&used, &all, &share(done.before), &share(done.after)]))
+}
+
+/// Visible scans that can become one from their frames.
+pub fn mergeable(s: &State) -> Vec<usize> {
+    let shown: Vec<usize> = (0..s.layers.len()).filter(|&i| s.layer_visible(&s.layers[i])).collect();
+    if shown.len() >= 2 && shown.iter().all(|&i| s.layers[i].frames.is_some()) { shown } else { Vec::new() }
+}
+
+/// Builds one scan from all frames of the visible ones, where they now stand.
+pub fn merge(s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::Context) {
+    let shown = mergeable(s);
+    if shown.is_empty() || s.align.busy {
+        return;
+    }
+    let sources: Vec<Source> = shown.iter().filter_map(|&i| {
+        Some(Source { frames: s.layers[i].frames.clone()?, place: Some(s.layers[i].pose()) })
+    }).collect();
+    let from: Vec<u64> = shown.iter().map(|&i| s.layers[i].id()).collect();
+    let name = s.t("Merge from frames", "Unione dai fotogrammi");
+    s.align.busy = true;
+    s.align.status = s.t("Merging the frames, this takes a few minutes...", "Unione dei fotogrammi in corso, richiede alcuni minuti...").into();
+    worker::spawn(tx.clone(), ctx.clone(), move || {
+        let run = || -> Result<FrameResult, String> {
+            let done = repair(&sources, None, &|_| ())?;
+            let all: Vec<usize> = (0..done.set.len()).collect();
+            let path = save_beside(&done.set, &all, &sources[done.base].frames, "merged")?;
+            let text = summary(name, &done);
+            Ok(FrameResult::Merged { place: sources[done.base].place.unwrap_or_default(), mesh: done.mesh, path, from, text })
+        };
+        WorkerMsg::Frames(u64::MAX, run())
+    });
 }
 
 /// Opens the list for the selected object when it changed.
@@ -127,12 +167,22 @@ pub fn ui(ui: &mut egui::Ui, s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::
     let place = s.active_layer.and_then(|i| s.layers.get(i)).map_or(Pose::identity(), |l| l.pose());
     let pick = [s.t("All", "Tutti"), s.t("None", "Nessuno"), s.t("Invert", "Inverti"), s.t("Main views", "Viste principali")];
     let in_use = s.t("frames in use", "fotogrammi in uso");
+    let s_repair = s.t("Repair scan", "Ripara scansione");
+    let repair_note = s.t("For an object that was recorded twice: every frame is put in place again. Takes one or two minutes.",
+        "Per un oggetto registrato due volte: ogni fotogramma viene rimesso al suo posto. Richiede uno o due minuti.");
+    let repairing = s.t("Repairing, this takes one or two minutes...", "Riparazione in corso, richiede uno o due minuti...");
     let working = s.t("Rebuilding...", "Ricostruzione in corso...");
     let Some(f) = &mut s.frames else {
         theme::note(ui, s.t("Select a scan made with Volpe Studio. Its frames are kept in a file next to it.",
             "Seleziona una scansione fatta con Volpe Studio. I suoi fotogrammi sono in un file accanto ad essa."));
         return;
     };
+    ui.horizontal(|ui| {
+        if f.busy {
+            ui.spinner();
+        }
+        ui.vertical(|ui| super::status(ui, &f.status));
+    });
     let count = f.ticked.iter().filter(|t| **t).count();
     ui.label(egui::RichText::new(format!("{count} / {} {in_use}", f.infos.len())).font(theme::strong(15.0)));
     ui.horizontal(|ui| {
@@ -147,7 +197,7 @@ pub fn ui(ui: &mut egui::Ui, s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::
     ui.checkbox(&mut f.keys_only, texts[4]);
     let mut show = None;
     let visible: Vec<usize> = (0..f.infos.len()).filter(|&i| !f.keys_only || f.infos[i].key).collect();
-    egui::ScrollArea::vertical().id_salt("frame-list").max_height(300.0).auto_shrink([false, true])
+    egui::ScrollArea::vertical().id_salt("frame-list").max_height(210.0).auto_shrink([false, true])
         .show_rows(ui, 26.0, visible.len(), |ui, rows| {
             for &i in &visible[rows] {
                 ui.horizontal(|ui| {
@@ -175,6 +225,10 @@ pub fn ui(ui: &mut egui::Ui, s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::
     let others: Vec<usize> = (0..f.ticked.len()).filter(|&i| !f.ticked[i]).collect();
     let mut action = None;
     let mut joined = None;
+    if theme::secondary(ui, s_repair, egui::vec2(ui.available_width(), 34.0), !f.busy && f.infos.len() >= 12).clicked() {
+        action = Some(4);
+    }
+    theme::note(ui, repair_note);
     ui.add_enabled_ui(!f.busy && !chosen.is_empty(), |ui| {
         ui.horizontal_wrapped(|ui| {
             for (i, usable) in [chosen.len() >= 3, !others.is_empty(), true, !others.is_empty()].into_iter().enumerate() {
@@ -194,10 +248,6 @@ pub fn ui(ui: &mut egui::Ui, s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::
             }
         });
     });
-    if f.busy {
-        ui.spinner();
-    }
-    super::status(ui, &f.status);
     if let Some((index, keep)) = joined {
         f.busy = true;
         f.status = working.into();
@@ -215,13 +265,32 @@ pub fn ui(ui: &mut egui::Ui, s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::
     f.busy = true;
     f.status = working.into();
     let (layer, set, path) = (f.layer, f.set.clone(), f.path.clone());
+    if action == 4 {
+        f.status = repairing.into();
+        worker::spawn(tx.clone(), ctx.clone(), move || {
+            let run = || -> Result<FrameResult, String> {
+                let done = repair(&[Source { frames: path.clone(), place: None }], None, &|_| ())?;
+                let all: Vec<usize> = (0..done.set.len()).collect();
+                let next = save_beside(&done.set, &all, &path, "edit")?;
+                let text = summary(s_repair, &done);
+                Ok(FrameResult::Surface(done.mesh, next, text))
+            };
+            WorkerMsg::Frames(layer, run())
+        });
+        return;
+    }
     let log = texts[action].to_owned();
     let result = move || -> Result<FrameResult, String> {
         let mut set = set.lock().unwrap_or_else(|e| e.into_inner());
         let everything: Vec<usize> = (0..set.len()).collect();
         match action {
             0 => {
-                let (moved, mean) = set.realign(&chosen, 2)?;
+                // With every frame at hand all views can move together.
+                let all = if others.is_empty() { set.settle()? } else { None };
+                let (moved, mean) = match all {
+                    Some((_, after)) => (chosen.len(), after),
+                    None => set.realign(&chosen, 2)?,
+                };
                 let mesh = set.fuse(&chosen)?;
                 let next = save_beside(&set, &everything, &path, "edit")?;
                 Ok(FrameResult::Surface(mesh, next, format!("{log}: {moved}, {mean:.3} mm")))
@@ -249,8 +318,12 @@ pub fn ui(ui: &mut egui::Ui, s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::
 
 /// Applies a finished frame operation to the scene.
 pub fn finished(s: &mut State, layer: u64, result: Result<FrameResult, String>) {
+    let merging = layer == u64::MAX;
+    if merging {
+        s.align.busy = false;
+    }
     let status = match result {
-        Err(e) => e,
+        Err(e) => crate::lang::any(&e).into_owned(),
         Ok(done) => {
             let index = s.layers.iter().position(|l| l.id() == layer);
             let name = index.map(|i| s.layers[i].name.clone()).unwrap_or_default();
@@ -271,6 +344,21 @@ pub fn finished(s: &mut State, layer: u64, result: Result<FrameResult, String>) 
                     s.place_new_layer(place);
                     s.t("Split frames", "Separazione fotogrammi").to_owned()
                 }
+                FrameResult::Merged { mesh, path, place, from, text } => {
+                    s.add_layer(s.t("Merged scan", "Scansione unita").to_owned(), mesh, None);
+                    if let Some(l) = s.active_layer.and_then(|i| s.layers.get_mut(i)) {
+                        l.frames = Some(path);
+                    }
+                    s.place_new_layer(place);
+                    // The originals stay in the list, out of sight.
+                    for i in 0..s.layers.len() {
+                        if from.contains(&s.layers[i].id()) {
+                            s.layers[i].visible = false;
+                        }
+                    }
+                    s.view.dirty = true;
+                    text
+                }
                 FrameResult::Joined { target, mesh, path, rest } => {
                     let mut scans = vec![(target, Some((mesh, path)))];
                     scans.extend(rest.map(|rest| (layer, rest)));
@@ -287,6 +375,10 @@ pub fn finished(s: &mut State, layer: u64, result: Result<FrameResult, String>) 
             text
         }
     };
+    if merging {
+        s.align.status = status;
+        return;
+    }
     s.frames = None;
     follow_selection(s);
     if let Some(f) = &mut s.frames {

@@ -4,24 +4,12 @@ use std::path::{Path, PathBuf};
 
 pub use volpe_core::settings::Settings;
 
-/// `$XDG_CONFIG_HOME/volpe-studio/settings.conf`, falling back to `~/.config/volpe-studio/settings.conf`.
-pub fn path() -> PathBuf {
-    config_root().join("volpe-studio").join("settings.conf")
-}
+pub use volpe_core::settings::default_path as path;
+use volpe_core::settings::config_root;
 
 /// Legacy configuration path `$XDG_CONFIG_HOME/volpe/gui.conf` migrated on first load.
 pub fn legacy_path() -> PathBuf {
     config_root().join("volpe").join("gui.conf")
-}
-
-fn config_root() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| {
-            let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-            home.join(".config")
-        })
 }
 
 /// Loads settings from `p`; falls back to legacy `gui.conf` when loading the default config path.

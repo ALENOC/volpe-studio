@@ -3,10 +3,11 @@
 //! Every operation returns a plain report struct; printing belongs to the front end.
 
 pub mod ops;
+pub mod quality;
 pub mod reconstruct;
 
 pub use ops::{
-    align_meshes, inspect_mesh, measure_mesh, process_mesh, AlignArgs, AlignMethodCli,
+    align_meshes, check_scan, clean_scan, complete_scan, inspect_mesh, repair_scans, measure_mesh, process_mesh, AlignArgs, AlignMethodCli,
     AlignReportCli, InfoReport, MeasureArgs, MeasureReport, ProcessArgs,
 };
 

@@ -15,6 +15,7 @@
 //! objects with poses and settings.
 //! Hand-rolled on top of `volpe-geom`; no external dependencies.
 
+pub mod picture;
 pub mod scanproj;
 pub mod cage;
 pub mod connectivity;

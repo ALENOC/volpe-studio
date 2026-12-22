@@ -18,6 +18,8 @@ export RUSTFLAGS="--remap-path-prefix=$CARGO_HOME=/cargo --remap-path-prefix=$D=
 cargo build --offline --release --workspace
 
 STAGE=$(mktemp -d)
+chmod 755 "$STAGE"
+umask 022
 trap 'rm -rf "$STAGE"' EXIT
 
 echo "== staging =="
@@ -68,7 +70,7 @@ License: GPL-3+
  On Debian systems the full text is in /usr/share/common-licenses/GPL-3. The
  libraries in the binaries are listed in THIRD-PARTY-LICENSES.txt.
 EOF
-printf 'volpe (%s) unstable; urgency=medium\n\n  * GUI, CLI and MCP server for the Fox scanner.\n\n -- ALENOC <alenoc@localhost>  %s\n' \
+printf 'volpe (%s) unstable; urgency=medium\n\n  * GUI, CLI and MCP server for the Fox scanner.\n\n -- ALENOC <185200505+ALENOC@users.noreply.github.com>  %s\n' \
   "$VERSION" "$(date -R)" | gzip -9n > "$STAGE/usr/share/doc/volpe/changelog.gz"
 
 SIZE=$(du -sk --exclude=DEBIAN "$STAGE" | cut -f1)
@@ -77,7 +79,7 @@ cat > "$STAGE/DEBIAN/control" <<EOF
 Package: volpe
 Version: $VERSION
 Architecture: amd64
-Maintainer: ALENOC <alenoc@localhost>
+Maintainer: ALENOC <185200505+ALENOC@users.noreply.github.com>
 Installed-Size: $SIZE
 Depends: libc6, libgcc-s1, libgl1, libegl1, libx11-6, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxcursor1, libxrandr2, libxi6
 Suggests: zenity | kdialog, bluez, fonts-noto-cjk

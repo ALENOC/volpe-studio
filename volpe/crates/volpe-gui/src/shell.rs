@@ -922,7 +922,7 @@ fn right_panel(ui: &mut Ui, s: &mut State, tx: &Tx, ctx: &egui::Context) {
         match s.panel {
             Panel::Adjust => scan::adjust_ui(ui, s),
             Panel::Process => process::ui(ui, s, tx, ctx),
-            Panel::Align => align::panel_ui(ui, s),
+            Panel::Align => align::panel_ui(ui, s, tx, ctx),
             Panel::Orient => align::orient_ui(ui, s),
         }
         ui.add_space(8.0);

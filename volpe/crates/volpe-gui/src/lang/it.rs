@@ -1,6 +1,22 @@
 //! Italian for texts that have no Italian wording beside them in the code.
 
 pub const TEXT: &[(&str, &str)] = &[
+    ("{} of {} frames used, recorded twice {} before and {} now", "{} fotogrammi usati su {}, registrato due volte: {} prima, {} ora"),
+    ("{} points added", "{} punti aggiunti"),
+    ("Part of the object was recorded twice: open Device > Scan frames and press Repair scan", "Una parte dell'oggetto e' stata registrata due volte: apri Dispositivo > Fotogrammi della scansione e premi Ripara scansione"),
+    ("a scan needs at least 12 stored frames", "una scansione deve avere almeno 12 fotogrammi salvati"),
+    ("no overlap found with the other scan", "nessuna sovrapposizione trovata con l'altra scansione"),
+    ("too few frames fit the object", "troppo pochi fotogrammi combaciano con l'oggetto"),
+    ("the frames hold no surface", "i fotogrammi non contengono alcuna superficie"),
+    ("the frames do not fit together, so nothing was changed: scan the object again, slowly and with a matte surface", "i fotogrammi non combaciano, quindi non e' stato cambiato nulla: ripeti la scansione, piano e con una superficie opaca"),
+    ("both scans must be point clouds, before a surface is built", "entrambe le scansioni devono essere nuvole di punti, prima di creare la superficie"),
+    ("both scans need surface directions (normals)", "entrambe le scansioni devono avere le direzioni della superficie (normali)"),
+    ("the scans hold too few points", "le scansioni contengono troppo pochi punti"),
+    ("the scans hardly overlap: align them first", "le scansioni si sovrappongono appena: prima allineale"),
+    ("Folder for AI assistants", "Cartella per gli assistenti AI"),
+    ("the server gave no answer", "il server non ha risposto"),
+    ("Working, {} tools", "Funziona, {} strumenti"),
+    ("Not working: {}", "Non funziona: {}"),
     ("Probing...", "Ricerca in corso..."),
     ("{} camera(s) found", "{} fotocamere trovate"),
     ("Device connected ({}) - calibration auto-loaded", "Dispositivo collegato ({}) - calibrazione caricata automaticamente"),

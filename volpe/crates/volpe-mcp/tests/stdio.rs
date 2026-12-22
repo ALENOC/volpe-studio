@@ -38,7 +38,7 @@ fn stdio_session() {
     writeln!(input, "{}", json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).unwrap();
     let r = exchange(&mut input, &mut output, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
     assert_eq!(r["id"], 2);
-    assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 13);
+    assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 18);
 
     let r = exchange(&mut input, &mut output, json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "mesh_info", "arguments": {"input": ply.display().to_string()}}}));
     assert_eq!(r["id"], 3);

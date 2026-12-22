@@ -14,8 +14,11 @@ use tools::ToolError;
 const VERSIONS: [&str; 3] = ["2024-11-05", "2025-03-26", "2025-06-18"];
 
 const INSTRUCTIONS: &str = "Control Volpe Studio, the native Linux software for the 3DMakerpro Fox 3D scanner. \
-Tools: probe and capture need the scanner connected; convert, fuse, mesh_info, calib_parse, \
-device_validate and brightness_levels work on files. Lengths are millimetres, times are milliseconds.";
+Start with check_scan, which tells how good a scan is and what to do next: repair_scan undoes an \
+object recorded twice and combines scans, complete_scan fills missing areas, clean_scan removes the \
+background, process_mesh builds a closed surface (poisson, detail 160 or more), view_model shows the \
+result: look at it before calling it done. Existing files are never replaced. probe and capture need \
+the scanner connected; the other tools work on files. Lengths are millimetres, times are milliseconds.";
 
 fn rpc_error(code: i32, message: String) -> Value {
     json!({"code": code, "message": message})
@@ -39,7 +42,21 @@ fn call_tool(params: &Value) -> Result<Value, Value> {
         Some(v) if v.is_object() => v.clone(),
         Some(_) => return Err(rpc_error(-32602, "tool arguments must be an object".into())),
     };
-    match tools::call(name, &args) {
+    // Long tasks tell the client that they are alive, when it asked for it.
+    let token = params.get("_meta").and_then(|m| m.get("progressToken")).cloned();
+    let progress = |share: f32| {
+        if let Some(token) = &token {
+            let note = json!({"jsonrpc": "2.0", "method": "notifications/progress",
+                "params": {"progressToken": token, "progress": (share * 100.0).round(), "total": 100}});
+            let mut out = io::stdout().lock();
+            let _ = writeln!(out, "{note}").and_then(|()| out.flush());
+        }
+    };
+    match tools::call(name, &args, &progress) {
+        Ok(mut v) if v.get(tools::PICTURE).is_some() => {
+            let data = v.as_object_mut().and_then(|o| o.remove(tools::PICTURE)).unwrap_or_default();
+            Ok(json!({"content": [{"type": "image", "data": data, "mimeType": "image/png"}, {"type": "text", "text": v.to_string()}], "isError": false}))
+        }
         Ok(v) => Ok(json!({"content": [{"type": "text", "text": v.to_string()}], "isError": false})),
         Err(ToolError::Unknown(m) | ToolError::Invalid(m)) => Err(rpc_error(-32602, m)),
         Err(ToolError::Failed(m)) => Ok(json!({"content": [{"type": "text", "text": m}], "isError": true})),
@@ -131,7 +148,7 @@ mod tests {
         let r = handle(&request("ping", json!({}))).unwrap();
         assert_eq!(r["result"], json!({}));
         let r = handle(&request("tools/list", json!({}))).unwrap();
-        assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 13);
+        assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 18);
         let r = handle(&request("resources/list", json!({}))).unwrap();
         assert_eq!(r["error"]["code"], -32601);
     }

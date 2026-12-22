@@ -29,7 +29,7 @@ fn to_v3(p: [f32; 3]) -> V3 {
 }
 
 /// Align panel: automatic registration of several objects, or matching by hand.
-pub fn panel_ui(ui: &mut egui::Ui, s: &mut State) {
+pub fn panel_ui(ui: &mut egui::Ui, s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::Context) {
     let modes = [(false, s.t("Automatic", "Automatico")), (true, s.t("By points", "Per punti"))];
     ui.add_enabled_ui(!s.align.busy, |ui| {
         if theme::segmented(ui, &mut s.align.manual, &modes) {
@@ -80,8 +80,71 @@ pub fn panel_ui(ui: &mut egui::Ui, s: &mut State) {
                 }
             });
         }
+        ui.add_space(8.0);
+        let label = s.t("Merge into one object", "Unisci in un solo oggetto");
+        let ready = !s.mergeable().is_empty();
+        if theme::secondary(ui, label, egui::vec2(ui.available_width(), 34.0), ready).clicked() {
+            s.merge_visible();
+            s.log(label);
+            s.align.status = s.t("Merged. Use Process > Build surface to get a single surface.",
+                "Uniti. Con Elabora > Crea superficie ottieni una superficie unica.").into();
+        }
+        ui.add_space(4.0);
+        let size = egui::vec2(ui.available_width(), 34.0);
+        if theme::secondary(ui, s.t("Merge from frames (best quality)", "Unisci dai fotogrammi (qualita' migliore)"), size, !super::frames::mergeable(s).is_empty()).clicked() {
+            super::frames::merge(s, tx, ctx);
+        }
+        ui.add_space(4.0);
+        if theme::secondary(ui, s.t("Fill only what the reference lacks", "Riempi solo cio' che manca al riferimento"), size, can_complete(s)).clicked() {
+            complete(s, tx, ctx);
+        }
+        theme::note(ui, s.t("Align first, then merge the visible objects.", "Prima allinea, poi unisci gli oggetti visibili."));
     });
     super::status(ui, &s.align.status);
+}
+
+/// Whether the selected point cloud can take points of the other visible ones.
+fn can_complete(s: &State) -> bool {
+    let shown = s.mergeable();
+    shown.len() >= 2 && shown.iter().all(|&i| s.layers[i].mesh.faces.is_empty())
+}
+
+/// Adds the missing areas of the selected object from the other visible ones.
+fn complete(s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::Context) {
+    let (true, Some(main)) = (can_complete(s), s.active_layer) else { return };
+    let target = s.layers[main].mesh.clone();
+    let donors: Vec<_> = s.mergeable().into_iter().filter(|&i| i != main).map(|i| s.layers[i].mesh.clone()).collect();
+    let revision = s.scene_rev;
+    s.align.busy = true;
+    s.align.status = s.t("Filling...", "Riempimento in corso...").into();
+    worker::spawn(tx.clone(), ctx.clone(), move || {
+        let mut mesh = target.as_ref().clone();
+        let mut total = 0;
+        for donor in donors {
+            match volpe_cli::quality::complete(&mesh, &donor, &volpe_geom::pose::Pose::identity()) {
+                Ok((next, added)) => (mesh, total) = (next, total + added),
+                Err(e) => return WorkerMsg::Completed(revision, Err(e)),
+            }
+        }
+        WorkerMsg::Completed(revision, Ok((mesh, total)))
+    });
+}
+
+/// Shows a completed object and hides the ones that gave their points.
+pub fn completed(s: &mut State, revision: u64, result: Result<(volpe_io::Mesh, usize), String>) {
+    s.align.busy = false;
+    s.align.status = match result {
+        Ok(_) if revision != s.scene_rev => tr("The model changed while processing. Run the steps again.").into(),
+        Ok((_, 0)) => s.t("Nothing was missing.", "Non mancava nulla.").into(),
+        Ok((mesh, added)) => {
+            let donors: Vec<usize> = s.mergeable().into_iter().filter(|&i| Some(i) != s.active_layer).collect();
+            s.edit_scene(Some(mesh));
+            donors.into_iter().for_each(|i| s.layers[i].visible = false);
+            s.log(s.t("Fill missing areas", "Riempimento parti mancanti"));
+            say("{} points added", &[&added])
+        }
+        Err(e) => crate::lang::any(&e).into_owned(),
+    };
 }
 
 fn layer_picker(ui: &mut egui::Ui, s: &State, salt: &str, choice: &mut Option<usize>, skip: Option<usize>) {

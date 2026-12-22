@@ -1,13 +1,17 @@
 //! Tool definitions and handlers. All tools are stateless: files in, files out.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde_json::{json, Value};
 use volpe_cli::{
-    align_meshes, measure_mesh, process_mesh, AlignArgs, AlignMethodCli, FuseArgs, MeasureArgs,
+    align_meshes, check_scan, clean_scan, complete_scan, measure_mesh, process_mesh, repair_scans, AlignArgs, AlignMethodCli, FuseArgs, MeasureArgs,
     ProcessArgs,
 };
 use volpe_core::calib::CalibStore;
+use volpe_core::settings::{default_path, Settings};
+use volpe_mesh::picture::{self, View};
 use volpe_tsdf::Intrinsics;
 
 /// Why a tool call could not produce a result.
@@ -170,6 +174,7 @@ pub fn list() -> Value {
                 "output": {"type": "string"},
                 "outliers": {"type": "boolean"},
                 "poisson": {"type": "boolean"},
+                "detail": {"type": "integer", "minimum": 16, "maximum": 384, "description": "Surface grid cells along the longest side, used with poisson (default 48; 160 is fine, 384 is slow and needs a dense scan)"},
                 "islands_ratio": {"type": "number", "minimum": 0},
                 "fill_holes": {"type": "integer", "minimum": 3},
                 "curved_holes": {"type": "boolean"},
@@ -178,6 +183,50 @@ pub fn list() -> Value {
                 "simplify_faces": {"type": "integer", "minimum": 4},
                 "drop_floor": {"type": "boolean"},
                 "weld_tol": {"type": "number", "minimum": 0}
+            }), json!(["input", "output"]))
+        },
+        {
+            "name": "check_scan",
+            "description": "Say how good a scan or model is: share of the surface recorded twice, loose parts, open edges, sudden jumps between stored frames, and what to do next. Start here.",
+            "inputSchema": obj(json!({
+                "input": {"type": "string", "description": "Scan or model file"}
+            }), json!(["input"]))
+        },
+        {
+            "name": "view_model",
+            "description": "Look at a scan or model: returns one PNG sheet with shaded pictures from several sides (Z is up, blue marks the inside of an open surface). Use it to judge a result. The user must allow pictures in the settings.",
+            "inputSchema": obj(json!({
+                "input": {"type": "string", "description": "Scan or model file"},
+                "views": {"type": "array", "items": {"type": "string", "enum": ["front", "right", "back", "left", "top", "bottom", "front_left", "back_right"]}, "minItems": 1, "maxItems": 8, "description": "Sides, in reading order (default front, right, back, left)"},
+                "size": {"type": "integer", "minimum": 64, "maximum": 1024, "description": "Side of each picture in pixels (default 400)"},
+                "colors": {"type": "boolean", "description": "Show the scanned colors instead of plain clay (default false)"}
+            }), json!(["input"]))
+        },
+        {
+            "name": "repair_scan",
+            "description": "Undo a scan that shows the object twice, or combine several scans of one object into one with the best detail. Every frame stored beside the scans (.frames) is put in place again. Writes a PLY point cloud and its frames. Takes one to several minutes.",
+            "inputSchema": obj(json!({
+                "scans": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Scan files (.ply) with their .frames file beside them"},
+                "output": {"type": "string", "description": "New .ply file"},
+                "voxel": {"type": "number", "minimum": 0.1, "maximum": 10, "description": "Point spacing in millimetres (default: that of the scans; 0.4 shows fine detail)"}
+            }), json!(["scans", "output"]))
+        },
+        {
+            "name": "complete_scan",
+            "description": "Fill only the missing areas of one point cloud, for example its underside, with points of another scan of the same object. The scans are aligned automatically.",
+            "inputSchema": obj(json!({
+                "main": {"type": "string", "description": "Scan to complete; its points stay as they are"},
+                "donor": {"type": "string", "description": "Scan that shows the missing areas"},
+                "output": {"type": "string"}
+            }), json!(["main", "donor", "output"]))
+        },
+        {
+            "name": "clean_scan",
+            "description": "Remove background and loose pieces from a point cloud or mesh by keeping the large connected parts.",
+            "inputSchema": obj(json!({
+                "input": {"type": "string"},
+                "output": {"type": "string"},
+                "share": {"type": "number", "minimum": 0, "maximum": 1, "description": "Keep parts at least this large compared with the largest (default 0.2)"}
             }), json!(["input", "output"]))
         },
         {
@@ -222,8 +271,96 @@ pub fn list() -> Value {
     ])
 }
 
-/// Runs one tool. `Ok` becomes the tool result payload, `Failed` becomes isError.
-pub fn call(name: &str, args: &Value) -> Result<Value, ToolError> {
+/// Arguments that name files or folders.
+const PATHS: [&str; 11] = ["input", "output", "out_dir", "path", "dir", "fixed", "moving", "depth_paths", "scans", "main", "donor"];
+
+/// Where a path really leads, following the links of the part that exists.
+fn resolve(path: &Path) -> Option<PathBuf> {
+    let full = std::path::absolute(path).ok()?;
+    let mut rest = Vec::new();
+    let mut base = full.as_path();
+    loop {
+        if let Ok(real) = base.canonicalize() {
+            return Some(rest.iter().rev().fold(real, |p, name| p.join(name)));
+        }
+        // A dangling link or "..": there is no telling where it would lead.
+        if base.symlink_metadata().is_ok() {
+            return None;
+        }
+        rest.push(base.file_name()?.to_owned());
+        base = base.parent()?;
+    }
+}
+
+/// Refuses what the user switched off in the settings of Volpe Studio.
+fn permit(name: &str, args: &Value, s: &Settings) -> Result<(), ToolError> {
+    let refuse = |text: String| Err(ToolError::Failed(format!("{text} (Volpe Studio, Settings > AI assistants)")));
+    if !s.mcp_enabled {
+        return refuse("the user has switched these tools off".into());
+    }
+    if !s.mcp_scanner && matches!(name, "probe" | "capture" | "turntable_discover") {
+        return refuse("the user does not allow using the scanner".into());
+    }
+    if !s.mcp_images && name == "view_model" {
+        return refuse("the user has not allowed pictures of the models".into());
+    }
+    if s.mcp_folder.trim().is_empty() {
+        return Ok(());
+    }
+    let Ok(root) = Path::new(s.mcp_folder.trim()).canonicalize() else {
+        return refuse(format!("the allowed folder {} does not exist", s.mcp_folder));
+    };
+    let used = PATHS.iter().filter_map(|key| args.get(key)).flat_map(|v| match v {
+        Value::Array(items) => items.iter().filter_map(Value::as_str).collect(),
+        _ => v.as_str().into_iter().collect::<Vec<_>>(),
+    });
+    for path in used {
+        if !resolve(Path::new(path)).is_some_and(|p| p.starts_with(&root)) {
+            return refuse(format!("{path} is outside the allowed folder {}", root.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Files a tool is about to write.
+fn targets(name: &str, args: &Value) -> Vec<PathBuf> {
+    let text = |key: &str| args.get(key).and_then(Value::as_str).map(PathBuf::from);
+    let mut out: Vec<PathBuf> = text("output").into_iter().collect();
+    match name {
+        "repair_scan" => out.extend(text("output").map(|p| p.with_extension("frames"))),
+        "calib_store" if args.get("action").and_then(Value::as_str) == Some("import") => {
+            out.extend(text("dir").zip(args.get("sn").and_then(Value::as_str)).map(|(d, sn)| d.join(format!("calib_{sn}.txt"))));
+        }
+        "capture" => out.extend(text("out_dir").map(|p| p.join("pair_0000_A.pgm"))),
+        _ => {}
+    }
+    out
+}
+
+/// Files written since the server started: only these may be replaced.
+fn written() -> std::sync::MutexGuard<'static, HashSet<PathBuf>> {
+    static OWN: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    OWN.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Runs one tool within the limits set by the user and never over a file that
+/// was there before. `Ok` becomes the tool result payload, `Failed` becomes
+/// isError. `progress` receives the share of a long task that is done.
+pub fn call(name: &str, args: &Value, progress: &dyn Fn(f32)) -> Result<Value, ToolError> {
+    let limits = if cfg!(test) { Settings { mcp_images: true, ..Settings::default() } } else { Settings::load(&default_path()) };
+    permit(name, args, &limits)?;
+    let files = targets(name, args);
+    for file in &files {
+        if file.symlink_metadata().is_ok() && !resolve(file).is_some_and(|p| written().contains(&p)) {
+            return Err(ToolError::Failed(format!("{} exists already and is not replaced: choose another name", file.display())));
+        }
+    }
+    let result = run(name, args, progress)?;
+    written().extend(files.iter().filter_map(|f| resolve(f)));
+    Ok(result)
+}
+
+fn run(name: &str, args: &Value, progress: &dyn Fn(f32)) -> Result<Value, ToolError> {
     match name {
         "probe" => probe(),
         "capture" => capture(args),
@@ -234,6 +371,11 @@ pub fn call(name: &str, args: &Value) -> Result<Value, ToolError> {
         "device_validate" => device_validate(args),
         "brightness_levels" => Ok(brightness_levels()),
         "process_mesh" => process_mesh_tool(args),
+        "check_scan" => check_scan_tool(args),
+        "repair_scan" => repair_scan_tool(args, progress),
+        "complete_scan" => complete_scan_tool(args),
+        "clean_scan" => clean_scan_tool(args),
+        "view_model" => view_model(args),
         "align_meshes" => align_meshes_tool(args),
         "measure_mesh" => measure_mesh_tool(args),
         "calib_store" => calib_store_tool(args),
@@ -414,6 +556,80 @@ fn calib_store_tool(args: &Value) -> Result<Value, ToolError> {
     }
 }
 
+fn check_scan_tool(args: &Value) -> Result<Value, ToolError> {
+    let c = check_scan(Path::new(req_str(args, "input")?)).map_err(failed)?;
+    Ok(json!({
+        "points": c.points,
+        "triangles": c.triangles,
+        "size_mm": c.size_mm,
+        "point_spacing_mm": c.spacing_mm,
+        "recorded_twice_percent": c.doubled.map(|d| (d * 1000.0).round() / 10.0),
+        "loose_parts": c.loose_parts,
+        "loose_percent": (c.loose_share * 1000.0).round() / 10.0,
+        "open_edges": c.open_edges,
+        "stored_frames": c.frames.map(|f| f.0),
+        "sudden_jumps": c.frames.map(|f| f.1),
+        "advice": c.advice.iter().map(|a| a.text()).collect::<Vec<_>>(),
+    }))
+}
+
+fn repair_scan_tool(args: &Value, progress: &dyn Fn(f32)) -> Result<Value, ToolError> {
+    let scans: Vec<PathBuf> = args.get("scans").and_then(Value::as_array)
+        .and_then(|a| a.iter().map(|v| v.as_str().map(PathBuf::from)).collect())
+        .filter(|v: &Vec<PathBuf>| !v.is_empty())
+        .ok_or_else(|| ToolError::Invalid("scans must be a list of files".into()))?;
+    let voxel = opt_f64(args, "voxel")?.map(|v| v as f32);
+    let done = repair_scans(&scans, voxel, Path::new(req_str(args, "output")?), progress).map_err(failed)?;
+    Ok(json!({
+        "points": done.mesh.positions.len(),
+        "frames": scans.iter().zip(&done.used).map(|(s, (used, all))| json!({"scan": s, "used": used, "stored": all})).collect::<Vec<_>>(),
+        "recorded_twice_percent_before": (done.before * 1000.0).round() / 10.0,
+        "recorded_twice_percent": (done.after * 1000.0).round() / 10.0,
+    }))
+}
+
+fn complete_scan_tool(args: &Value) -> Result<Value, ToolError> {
+    let path = |key| req_str(args, key).map(Path::new);
+    let added = complete_scan(path("main")?, path("donor")?, path("output")?).map_err(failed)?;
+    Ok(json!({"points_added": added}))
+}
+
+fn clean_scan_tool(args: &Value) -> Result<Value, ToolError> {
+    let share = opt_f64(args, "share")?.unwrap_or(0.2);
+    let removed = clean_scan(Path::new(req_str(args, "input")?), Path::new(req_str(args, "output")?), share).map_err(failed)?;
+    Ok(json!({"removed": removed}))
+}
+
+/// Text form of binary data used in the protocol.
+fn base64(data: &[u8]) -> String {
+    const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let bits = chunk.iter().fold(0u32, |all, b| all << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
+        for i in 0..4 {
+            out.push(if i <= chunk.len() { char::from(SIGNS[(bits >> (18 - 6 * i) & 63) as usize]) } else { '=' });
+        }
+    }
+    out
+}
+
+/// Key under which a picture travels to the protocol layer.
+pub const PICTURE: &str = "image_png";
+
+fn view_model(args: &Value) -> Result<Value, ToolError> {
+    let views = match args.get("views") {
+        None | Some(Value::Null) => vec![View::Front, View::Right, View::Back, View::Left],
+        Some(v) => v.as_array().and_then(|a| a.iter().map(|v| v.as_str().and_then(View::parse)).collect())
+            .ok_or_else(|| ToolError::Invalid("views must be a list of known sides".into()))?,
+    };
+    let mesh = volpe_cli::read_mesh(Path::new(req_str(args, "input")?)).map_err(failed)?;
+    let image = picture::sheet(&mesh, &views, opt_usize(args, "size", 400)?, opt_bool(args, "colors", false)?).map_err(failed)?;
+    let mut png = Vec::new();
+    volpe_io::png::write(&image, &mut png).map_err(failed)?;
+    let names: Vec<&str> = views.iter().filter_map(|v| View::ALL.iter().find(|(_, w)| w == v)).map(|(n, _)| *n).collect();
+    Ok(json!({"views": names, "width": image.width, "height": image.height, PICTURE: base64(&png)}))
+}
+
 fn process_mesh_tool(args: &Value) -> Result<Value, ToolError> {
     let islands_ratio = opt_f64(args, "islands_ratio")?;
     if islands_ratio.is_some_and(|r| r < 0.0) {
@@ -428,6 +644,7 @@ fn process_mesh_tool(args: &Value) -> Result<Value, ToolError> {
         output: PathBuf::from(req_str(args, "output")?),
         outliers: opt_bool(args, "outliers", false)?,
         poisson: opt_bool(args, "poisson", false)?,
+        detail: opt_usize_opt(args, "detail")?,
         islands_ratio,
         fill_holes: opt_usize_opt(args, "fill_holes")?,
         curved_holes: opt_bool(args, "curved_holes", false)?,
@@ -514,11 +731,63 @@ fn measure_mesh_tool(args: &Value) -> Result<Value, ToolError> {
 mod tests {
     use super::*;
 
+    fn call(name: &str, args: &Value) -> Result<Value, ToolError> {
+        super::call(name, args, &|_| ())
+    }
+
     #[test]
-    fn thirteen_tools_with_schemas() {
+    fn originals_are_never_replaced_and_models_can_be_seen() {
+        let dir = std::env::temp_dir().join(format!("volpe-mcp-originals-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (scan, out) = (dir.join("scan.ply"), dir.join("out.ply"));
+        let mesh = volpe_io::Mesh { positions: vec![[0.0, 0.0, 0.0], [9.0, 0.0, 0.0], [0.0, 0.0, 9.0]], faces: vec![[0, 1, 2]], ..Default::default() };
+        volpe_cli::write_mesh(&scan, &mesh).unwrap();
+        let before = std::fs::read(&scan).unwrap();
+        assert!(matches!(call("clean_scan", &json!({"input": scan, "output": scan})), Err(ToolError::Failed(_))));
+        assert_eq!(std::fs::read(&scan).unwrap(), before);
+        // What the server wrote itself may be improved.
+        call("clean_scan", &json!({"input": scan, "output": out})).unwrap();
+        call("clean_scan", &json!({"input": scan, "output": out})).unwrap();
+        std::fs::write(dir.join("new.frames"), "x").unwrap();
+        assert!(matches!(call("repair_scan", &json!({"scans": [scan], "output": dir.join("new.ply")})), Err(ToolError::Failed(m)) if m.contains("new.frames")));
+        let seen = call("view_model", &json!({"input": scan, "views": ["front"], "size": 64})).unwrap();
+        assert!(seen[PICTURE].as_str().unwrap().starts_with("iVBORw0KGgo"));
+        assert_eq!(base64(b"any"), "YW55");
+        assert_eq!(base64(b"an"), "YW4=");
+        assert!(permit("view_model", &json!({}), &Settings::default()).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_user_sets_the_limits() {
+        let dir = std::env::temp_dir().join(format!("volpe-mcp-limits-{}", std::process::id()));
+        let inside = dir.join("allowed");
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::write(dir.join("secret.ply"), "").unwrap();
+        std::os::unix::fs::symlink(&dir, inside.join("link")).unwrap();
+        std::os::unix::fs::symlink(dir.join("gone.ply"), inside.join("dangling.ply")).unwrap();
+        let mut s = Settings::default();
+        let ok = |s: &Settings, name: &str, args: Value| permit(name, &args, s).is_ok();
+        assert!(ok(&s, "probe", json!({})) && ok(&s, "mesh_info", json!({"input": "/x.ply"})));
+        s.mcp_scanner = false;
+        assert!(!ok(&s, "capture", json!({})) && ok(&s, "mesh_info", json!({"input": "/x.ply"})));
+        s.mcp_folder = inside.display().to_string();
+        let at = |name: &str| json!({"input": inside.join(name)});
+        assert!(ok(&s, "mesh_info", at("new/a.ply")));
+        for name in ["../secret.ply", "link/secret.ply", "dangling.ply", "none/../../secret.ply"] {
+            assert!(!ok(&s, "mesh_info", at(name)), "{name}");
+        }
+        assert!(!ok(&s, "fuse", json!({"depth_paths": [inside.join("a.pfm"), "/etc/b.pfm"]})));
+        s.mcp_enabled = false;
+        assert!(!ok(&s, "brightness_levels", json!({})));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn every_tool_has_a_schema() {
         let tools = list();
         let arr = tools.as_array().unwrap();
-        assert_eq!(arr.len(), 13);
+        assert_eq!(arr.len(), 18);
         for t in arr {
             assert!(t["name"].is_string());
             assert!(t["description"].is_string());

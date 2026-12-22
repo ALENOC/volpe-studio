@@ -335,6 +335,10 @@ pub fn poll(s: &mut State, tx: &Sender<WorkerMsg>, ctx: &egui::Context) {
 fn record_save(s: &mut State, saved: Saved) {
     let r = saved.report;
     s.scan.status = say("Saved {} points from {} frames to {} ({} recovered, {} without depth, {} lost)", &[&r.points, &r.tracked, &saved.path.display(), &r.recovered, &r.no_depth, &r.lost]);
+    if r.doubled > 3 {
+        s.scan.status.push_str(". ");
+        s.scan.status.push_str(tr("Part of the object was recorded twice: open Device > Scan frames and press Repair scan"));
+    }
     if r.loop_closures > 0 {
         s.scan.status.push_str(&say(". {} loop constraints applied", &[&r.loop_closures]));
     }

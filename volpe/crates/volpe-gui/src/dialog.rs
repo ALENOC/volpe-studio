@@ -30,6 +30,7 @@ pub enum DialogTarget {
     ScanFolder,
     Photo,
     PhotoOutput,
+    McpFolder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

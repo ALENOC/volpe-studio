@@ -7,7 +7,7 @@ use volpe_io::Mesh;
 use volpe_mesh::{boundary_edges, connectivity, holes, measure, metrics, repair, simplify, smooth, split, tools};
 use volpe_recon::{align, global, poisson};
 
-use crate::{read_mesh, write_mesh, MeshReport};
+use crate::{quality, read_mesh, reconstruct::{frames, repair as rescue}, write_mesh, MeshReport};
 
 /// Summary metrics for an input mesh or point cloud.
 #[derive(Debug, Clone)]
@@ -50,6 +50,8 @@ pub struct ProcessArgs {
     pub output: PathBuf,
     pub outliers: bool,
     pub poisson: bool,
+    /// Surface grid cells along the longest side, `None` for the default.
+    pub detail: Option<usize>,
     pub islands_ratio: Option<f64>,
     pub fill_holes: Option<usize>,
     pub curved_holes: bool,
@@ -93,9 +95,19 @@ pub fn process_mesh(args: &ProcessArgs) -> Result<MeshReport, String> {
         }
         let pts: Vec<V3> = cloud.points.iter().map(|p| p.map(f64::from)).collect();
         let nrms: Vec<V3> = cloud.normals.iter().map(|n| n.map(f64::from)).collect();
-        let out = poisson::reconstruct(&pts, &nrms, &poisson::PoissonParams::default());
+        let mut params = poisson::PoissonParams::default();
+        if let Some(cells) = args.detail {
+            if !(16..=384).contains(&cells) {
+                return Err("surface detail must be between 16 and 384".into());
+            }
+            params.resolution = cells;
+        }
+        let out = poisson::reconstruct(&pts, &nrms, &params);
         if out.triangles.is_empty() {
-            return Err("Poisson reconstruction produced no surface".into());
+            return Err(match args.detail {
+                Some(cells) if cells > 128 => "no surface: the grid is too large for this object, use a lower detail".into(),
+                _ => "Poisson reconstruction produced no surface".into(),
+            });
         }
         let colors = mesh.colors.as_ref().map(|src_cols| {
             let tree = KdTree::new(&mesh.positions);
@@ -156,6 +168,58 @@ pub fn process_mesh(args: &ProcessArgs) -> Result<MeshReport, String> {
     mesh.validate().map_err(|e| e.to_string())?;
     write_mesh(&args.output, &mesh)?;
     Ok(MeshReport { vertices: mesh.vertex_count(), faces: mesh.faces.len() })
+}
+
+/// Examines a scan or model file, with its stored frames when they lie beside it.
+pub fn check_scan(path: &Path) -> Result<quality::Check, String> {
+    let mesh = read_mesh(path)?;
+    let frames = frames::FrameSet::companion(path);
+    let poses = if frames.exists() && frames != path { rescue::stored_poses(&frames).ok() } else { None };
+    Ok(quality::check(&mesh, poses.as_deref()))
+}
+
+/// Accepts a scan file or its frame file and returns the latter.
+fn frames_of(path: &Path) -> Result<PathBuf, String> {
+    let frames = frames::FrameSet::companion(path);
+    if frames.is_file() { Ok(frames) } else { Err(format!("{}: no stored frames beside this scan", path.display())) }
+}
+
+/// Repairs a doubled scan or combines several scans of one object, writing the
+/// points and their frames.
+pub fn repair_scans(scans: &[PathBuf], voxel: Option<f32>, output: &Path, progress: &dyn Fn(f32)) -> Result<rescue::Repaired, String> {
+    if crate::ext(output) != "ply" {
+        return Err("the output must be a .ply file".into());
+    }
+    let sources = scans.iter().map(|p| Ok(rescue::Source { frames: frames_of(p)?, place: None })).collect::<Result<Vec<_>, String>>()?;
+    let beside = frames::FrameSet::companion(output);
+    if sources.iter().any(|s| s.frames == beside) {
+        return Err("the output would replace the frames of an original scan".into());
+    }
+    let done = rescue::repair(&sources, voxel, progress)?;
+    done.save(output)?;
+    Ok(done)
+}
+
+/// Fills only the missing areas of `main` with points of `donor`. Returns the
+/// points added.
+pub fn complete_scan(main: &Path, donor: &Path, output: &Path) -> Result<usize, String> {
+    let (a, b) = (read_mesh(main)?, read_mesh(donor)?);
+    let motion = align::search(&tools::to_cloud(&b), &tools::to_cloud(&a)).ok_or("no reliable overlap found between the scans")?.pose;
+    let (mesh, added) = quality::complete(&a, &b, &motion)?;
+    write_mesh(output, &mesh)?;
+    Ok(added)
+}
+
+/// Removes background and loose pieces: parts smaller than `share` of the
+/// largest one. Returns the points or triangles removed.
+pub fn clean_scan(input: &Path, output: &Path, share: f64) -> Result<usize, String> {
+    if !(0.0..=1.0).contains(&share) {
+        return Err("the share must be between 0 and 1".into());
+    }
+    let mut mesh = read_mesh(input)?;
+    let removed = quality::keep_main(&mut mesh, share);
+    write_mesh(output, &mesh)?;
+    Ok(removed)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

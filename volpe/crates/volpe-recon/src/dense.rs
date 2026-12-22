@@ -15,7 +15,7 @@ use crate::{
 };
 
 const PYR_LEVELS: usize = 3;
-const MAX_KEYFRAMES: usize = 16;
+const MAX_KEYFRAMES: usize = 40;
 const MIN_SRC_NORMALS: usize = 80;
 const MIN_MODEL_NORMALS: usize = 100;
 const EVAL_DIST_MM: f64 = 6.0;
@@ -23,6 +23,11 @@ const EVAL_PLANE_MM: f64 = 2.4;
 const EVAL_COS_MIN: f64 = 0.78;
 const MIN_RECOVER_SRC_NORMALS: usize = 500;
 const MIN_RECOVER_INLIERS: usize = 200;
+/// Share of the outline that must fit to resume after a loss. A wrong restart
+/// builds a second copy of the object: staying lost a little longer is better.
+const RESTART_OUTLINE: f64 = 0.6;
+/// The same for the next frame, seen against a model that may be incomplete.
+const CONFIRM_OUTLINE: f64 = 0.2;
 
 /// Downsamples a depth map by `factor` using the median of in-range valid pixels per block.
 pub fn downsample_depth(
@@ -230,7 +235,8 @@ impl DenseTracker {
             if let Some((pose, fit)) =
                 pick_best_fit(&src_pyr, confirm_tgt, pending.pose, center, &c_guesses, 0.22, 30.0, &[])
             {
-                if fit.overlap >= 0.40 && fit.rms <= 1.6 {
+                let outline = outline_agreement(&src_pyr, confirm_tgt, &fit.relative);
+                if fit.overlap >= 0.40 && fit.rms <= 1.6 && outline.is_none_or(|share| share >= CONFIRM_OUTLINE) {
                     return Some(Tracked {
                         pose,
                         overlap: fit.overlap,
@@ -400,14 +406,16 @@ impl DenseTracker {
         }
         screened.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
         let mut candidates = Vec::new();
-        for &(_, kf_idx, cpose) in screened.iter().take(2) {
+        for &(_, kf_idx, cpose) in screened.iter().take(3) {
             let kf = &self.keyframes[kf_idx];
             let Some(fit) = register_pyramid(src_pyr, &kf.pyr, cpose, true, &[]) else {
                 continue;
             };
             let pose = fit.relative.inverse().compose(&kf.pose);
-            if pose_is_valid(&pose) {
-                candidates.push((fit.overlap - 0.08 * fit.rms, pose, fit.overlap));
+            // A flat part matches in many places: its outline has to fit as well.
+            let outline = outline_agreement(src_pyr, &kf.pyr, &fit.relative);
+            if pose_is_valid(&pose) && outline.is_none_or(|share| share >= RESTART_OUTLINE) {
+                candidates.push((fit.overlap - 0.08 * fit.rms + 0.5 * outline.unwrap_or(0.5), pose, fit.overlap));
             }
         }
         candidates.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
@@ -445,7 +453,7 @@ impl std::ops::Deref for Pyramid {
 /// can slide and spin in its own plane without changing any depth: its outline
 /// is what holds it in place.
 #[derive(Clone)]
-struct Outline {
+pub(crate) struct Outline {
     /// Position and outward direction, along the surface and across the edge.
     points: Vec<([f64; 3], [f64; 3])>,
     /// Closest outline point around each pixel, `NONE` when there is none.
@@ -453,11 +461,12 @@ struct Outline {
 }
 
 const NONE: u32 = u32::MAX;
-/// How far, in pixels, outline points look for a partner.
-const OUTLINE_REACH: usize = 5;
+/// How far, in pixels, outline points look for a partner. In the smallest image
+/// this spans several centimeters, enough for a quick hand.
+const OUTLINE_REACH: usize = 10;
 
 impl Outline {
-    fn of(frame: &Frame) -> Self {
+    pub(crate) fn of(frame: &Frame) -> Self {
         let (w, h) = (frame.width, frame.height);
         let mut out = Self { points: Vec::new(), nearest: vec![NONE; w * h] };
         const DEEP: usize = 3;
@@ -536,12 +545,13 @@ impl Outline {
                 out.points.push((here, across));
             }
         }
+        let reach = OUTLINE_REACH;
         let mut closest = vec![u32::MAX; w * h];
         for (index, (p, _)) in out.points.iter().enumerate() {
             let Some(i) = frame.project(*p) else { continue };
             let (u, v) = (i % w, i / w);
-            for y in v.saturating_sub(OUTLINE_REACH)..=(v + OUTLINE_REACH).min(h - 1) {
-                for x in u.saturating_sub(OUTLINE_REACH)..=(u + OUTLINE_REACH).min(w - 1) {
+            for y in v.saturating_sub(reach)..=(v + reach).min(h - 1) {
+                for x in u.saturating_sub(reach)..=(u + reach).min(w - 1) {
                     let d = (x.abs_diff(u).pow(2) + y.abs_diff(v).pow(2)) as u32;
                     if d < closest[y * w + x] {
                         closest[y * w + x] = d;
@@ -555,7 +565,7 @@ impl Outline {
 
     /// Partners of the points of `source` once moved by `pose`: moved point,
     /// target point and the direction their distance counts in.
-    fn matches(&self, source: &Outline, target: &Frame, pose: &Pose, reach: f64) -> Vec<([f64; 3], [f64; 3], [f64; 3])> {
+    pub(crate) fn matches(&self, source: &Outline, target: &Frame, pose: &Pose, reach: f64) -> Vec<([f64; 3], [f64; 3], [f64; 3])> {
         source.points.iter().filter_map(|(p, across)| {
             let moved = pose.apply(*p);
             let (q, direction) = *self.points.get(self.nearest[target.project(moved)?] as usize)?;
@@ -567,7 +577,7 @@ impl Outline {
 
 /// How much the outline weighs against the surfaces: a little when these face
 /// all ways and hold the pose alone, a lot when they leave a direction free.
-fn outline_share(surfaces: &[[f64; 6]; 6]) -> f64 {
+pub(crate) fn outline_share(surfaces: &[[f64; 6]; 6]) -> f64 {
     // The translation block sums the outer products of the surface normals.
     let m: [[f64; 3]; 3] = std::array::from_fn(|r| std::array::from_fn(|c| surfaces[r + 3][c + 3]));
     let trace = m[0][0] + m[1][1] + m[2][2];
@@ -893,6 +903,31 @@ fn accept_pose(src: &Frame, tgt: &Frame, pose: Pose, recover: bool) -> Option<Fi
             && rms <= 1.85)
             .then_some(Fit { relative: pose, overlap, rms })
     }
+}
+
+/// Share of the source outline, where the target shows an outline nearby or
+/// plain surface, that lies within a few millimeters of the target outline.
+fn outline_agreement(src_pyr: &Pyramid, tgt_pyr: &Pyramid, pose: &Pose) -> Option<f64> {
+    let (source, target, frame) = (src_pyr.outlines.first()?, tgt_pyr.outlines.first()?, tgt_pyr.first()?);
+    let (mut seen, mut hits) = (0usize, 0usize);
+    for (p, across) in &source.points {
+        let moved = pose.apply(*p);
+        let Some(i) = frame.project(moved) else { continue };
+        let (u, v) = (i % frame.width, i / frame.width);
+        // Close to the image border the target outline is unknown.
+        if u < 8 || v < 8 || u + 8 >= frame.width || v + 8 >= frame.height {
+            continue;
+        }
+        let partner = target.points.get(target.nearest[i] as usize);
+        if partner.is_none() && !frame.valid[i] {
+            continue;
+        }
+        seen += 1;
+        hits += usize::from(partner.is_some_and(|(q, direction)| {
+            linalg::dot(linalg::sub(moved, *q), *direction).abs() < 2.5 && linalg::dot(pose.apply_vec(*across), *direction) > 0.7
+        }));
+    }
+    (seen >= 40).then(|| hits as f64 / seen as f64)
 }
 
 fn register_pyramid(src_pyr: &Pyramid, tgt_pyr: &Pyramid, init: Pose, recover: bool, pins: &[Pin]) -> Option<Fit> {

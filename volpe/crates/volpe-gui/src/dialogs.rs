@@ -231,12 +231,13 @@ fn scanner(ui: &mut Ui, s: &mut State, tx: &Tx, ctx: &egui::Context) {
 fn settings(ui: &mut Ui, s: &mut State, page: SettingsPage, tx: &Tx, ctx: &egui::Context) {
     heading(ui, s, s.t("Settings", "Impostazioni"));
     let before = s.settings.values.clone();
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 400.0), Layout::left_to_right(Align::Min), |ui| {
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 455.0), Layout::left_to_right(Align::Min), |ui| {
         ui.vertical(|ui| {
             ui.set_width(150.0);
             for (target, en, it) in [
                 (SettingsPage::General, "General", "Generale"), (SettingsPage::Shortcuts, "Shortcuts", "Scorciatoie"),
                 (SettingsPage::Language, "Language", "Lingua"), (SettingsPage::Scanner, "Scanner", "Scanner"),
+                (SettingsPage::Assistants, "AI assistants", "Assistenti AI"),
             ] {
                 let button = egui::Button::selectable(page == target, s.t(en, it)).min_size(vec2(146.0, 34.0));
                 if ui.add(button).clicked() {
@@ -247,7 +248,7 @@ fn settings(ui: &mut Ui, s: &mut State, page: SettingsPage, tx: &Tx, ctx: &egui:
         ui.separator();
         ui.vertical(|ui| {
             ui.set_width(ui.available_width());
-            ui.set_height(400.0);
+            ui.set_height(455.0);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match page {
                 SettingsPage::General => general(ui, s, tx, ctx),
                 SettingsPage::Shortcuts => shortcut_table(ui, s),
@@ -263,6 +264,7 @@ fn settings(ui: &mut Ui, s: &mut State, page: SettingsPage, tx: &Tx, ctx: &egui:
                     }
                 }
                 SettingsPage::Scanner => scanner(ui, s, tx, ctx),
+                SettingsPage::Assistants => assistants(ui, s, tx, ctx),
             });
         });
     });
@@ -288,6 +290,91 @@ fn settings(ui: &mut Ui, s: &mut State, page: SettingsPage, tx: &Tx, ctx: &egui:
     });
 }
 
+/// The MCP server installed next to this program.
+fn mcp_server() -> PathBuf {
+    let own = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("volpe-mcp")));
+    own.filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from("volpe-mcp"))
+}
+
+/// Starts the server once and counts the tools it offers.
+fn check_mcp(server: &std::path::Path) -> Result<usize, String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(server).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        .spawn().map_err(|e| e.to_string())?;
+    let sent = child.stdin.take().map(|mut pipe| pipe.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n"));
+    let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    sent.transpose().map_err(|e| e.to_string())?;
+    match String::from_utf8_lossy(&output.stdout).matches("\"inputSchema\"").count() {
+        0 => Err(tr("the server gave no answer").into()),
+        count => Ok(count),
+    }
+}
+
+/// Entry for the configuration of an MCP client.
+fn mcp_entry(server: &std::path::Path) -> String {
+    let path = server.display().to_string().replace('\\', "\\\\").replace('"', "\\\"");
+    format!("{{\n  \"mcpServers\": {{\n    \"volpe\": {{ \"command\": \"{path}\" }}\n  }}\n}}")
+}
+
+fn assistants(ui: &mut Ui, s: &mut State, tx: &Tx, ctx: &egui::Context) {
+    let t = Theme::of(ui);
+    theme::title(ui, s.t("MCP server", "Server MCP"));
+    theme::note(ui, s.t("Lets an AI assistant convert, clean, align and measure your files. It runs on this computer, only when the assistant starts it, and opens no network port. It does not control this window.",
+        "Permette a un assistente AI di convertire, pulire, allineare e misurare i tuoi file. Funziona su questo computer, solo quando l'assistente lo avvia, e non apre porte di rete. Non comanda questa finestra."));
+    ui.add_space(6.0);
+    let label = s.t("Allow AI assistants", "Consenti agli assistenti AI");
+    ui.checkbox(&mut s.settings.values.mcp_enabled, label);
+    let on = s.settings.values.mcp_enabled;
+    ui.add_enabled_ui(on, |ui| {
+        let label = s.t("Allow use of the scanner", "Consenti l'uso dello scanner");
+        ui.checkbox(&mut s.settings.values.mcp_scanner, label);
+        let label = s.t("Allow pictures of the models", "Consenti immagini dei modelli");
+        ui.checkbox(&mut s.settings.values.mcp_images, label).on_hover_text(s.t(
+            "The assistant sees what you scanned. The pictures reach the company that runs it.",
+            "L'assistente vede cio' che hai scansionato. Le immagini arrivano all'azienda che lo gestisce."));
+        ui.add_space(6.0);
+        ui.label(s.t("Files it may use", "File che puo' usare"));
+        ui.horizontal(|ui| {
+            let folder = &s.settings.values.mcp_folder;
+            let shown = if folder.is_empty() { s.t("Any folder", "Qualsiasi cartella") } else { folder.as_str() };
+            ui.allocate_ui_with_layout(vec2(250.0, 24.0), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_width(250.0);
+                ui.add(egui::Label::new(RichText::new(shown).color(t.weak)).truncate());
+            });
+            if ui.button(s.t("Limit to a folder...", "Limita a una cartella...")).clicked() {
+                dialog::pick(DialogTarget::McpFolder, DialogKind::Directory, tr("Folder for AI assistants"), tx, ctx);
+            }
+            if !s.settings.values.mcp_folder.is_empty() && ui.button(s.t("Any", "Tutte")).clicked() {
+                s.settings.values.mcp_folder.clear();
+            }
+        });
+    });
+    ui.add_space(8.0);
+    theme::title(ui, s.t("Connect an assistant", "Collega un assistente"));
+    theme::note(ui, s.t("Add this to the MCP settings of the assistant, then restart it.", "Aggiungi questo alle impostazioni MCP dell'assistente, poi riavvialo."));
+    let server = mcp_server();
+    let entry = mcp_entry(&server);
+    ui.horizontal(|ui| {
+        if ui.button(s.t("Copy", "Copia")).clicked() {
+            ctx.copy_text(entry.clone());
+        }
+        if ui.button(s.t("Check the server", "Verifica il server")).clicked() {
+            s.mcp_status = Some(check_mcp(&server));
+        }
+        match &s.mcp_status {
+            Some(Ok(count)) => { ui.label(RichText::new(crate::lang::say("Working, {} tools", &[count])).color(t.ok)); }
+            Some(Err(e)) => { ui.label(RichText::new(crate::lang::say("Not working: {}", &[e])).color(t.bad)); }
+            None => {}
+        }
+    });
+    ui.add_space(4.0);
+    egui::Frame::new().fill(t.well).corner_radius(7).inner_margin(8).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.add(egui::Label::new(RichText::new(&entry).monospace().size(13.0)).selectable(true).wrap());
+    });
+}
+
 fn differs(a: &Settings, b: &Settings) -> bool {
     let mut b = b.clone();
     b.revision = a.revision;
@@ -304,6 +391,10 @@ fn reset_preferences(v: &mut Settings) {
     v.unit = d.unit;
     v.countdown_secs = d.countdown_secs;
     v.guidance_tips = d.guidance_tips;
+    v.mcp_enabled = d.mcp_enabled;
+    v.mcp_scanner = d.mcp_scanner;
+    v.mcp_images = d.mcp_images;
+    v.mcp_folder = d.mcp_folder;
 }
 
 fn general(ui: &mut Ui, s: &mut State, tx: &Tx, ctx: &egui::Context) {

@@ -59,6 +59,7 @@ pub enum SettingsPage {
     Shortcuts,
     Language,
     Scanner,
+    Assistants,
 }
 
 /// Specialized Volpe panels that open in their own window.
@@ -158,6 +159,8 @@ pub enum GapFill {
 
 /// Selectable processing steps for the current model.
 pub struct ProcessState {
+    /// Drop background and loose parts of a point cloud.
+    pub main_part: bool,
     pub noise: bool,
     pub noise_neighbors: usize,
     pub noise_deviation: f64,
@@ -509,6 +512,8 @@ pub struct State {
     pub modal: Option<Modal>,
     pub extra: Option<Extra>,
     pub show_hints: bool,
+    /// Result of the last check of the MCP server.
+    pub mcp_status: Option<Result<usize, String>>,
     /// Completed operations with their local time.
     pub history: Vec<(String, String)>,
     pub frames: Option<crate::panels::frames::FrameEditor>,
@@ -588,6 +593,7 @@ impl State {
             modal: None,
             extra: None,
             show_hints: values.guidance_tips,
+            mcp_status: None,
             history: Vec::new(),
             frames: None,
             photos: crate::panels::photos::PhotoState { interval: 1.5, shots: 24, ..Default::default() },
@@ -614,7 +620,7 @@ impl State {
                 table_kind: crate::table::Kind::Simple, table_course: 0, table_follows: true, table_tilt: 0.0,
             },
             process: ProcessState {
-                noise: true, noise_neighbors: 50, noise_deviation: 3.0,
+                main_part: false, noise: true, noise_neighbors: 50, noise_deviation: 3.0,
                 fusion: true, fusion_cells: 96, islands: true,
                 repair: false, gap: GapFill::Flat,
                 simplify: false, target_faces: 400_000,
@@ -1443,6 +1449,35 @@ impl State {
         self.sync_active();
     }
 
+    /// Visible objects that can become one: at least two, without textures and
+    /// all of the same kind (point clouds or surfaces).
+    pub fn mergeable(&self) -> Vec<usize> {
+        let shown: Vec<_> = (0..self.layers.len()).filter(|&i| self.layer_visible(&self.layers[i])).collect();
+        let cloud = |i: usize| self.layers[i].mesh.faces.is_empty();
+        let fits = shown.len() >= 2 && self.active_layer.is_some_and(|i| shown.contains(&i))
+            && shown.iter().all(|&i| self.layers[i].texture.is_none() && cloud(i) == cloud(shown[0]));
+        if fits { shown } else { Vec::new() }
+    }
+
+    /// Joins the visible objects into the selected one, where they now stand.
+    pub fn merge_visible(&mut self) {
+        let shown = self.mergeable();
+        let Some(target) = self.active_layer.filter(|_| !shown.is_empty()) else { return };
+        self.remember_scene();
+        let first = self.layers[target].mesh.as_ref().clone();
+        let mesh = shown.iter().filter(|&&i| i != target)
+            .fold(first, |all, &i| volpe_mesh::tools::merge(&all, &self.layers[i].mesh));
+        self.layers[target].replace_geometry(mesh, None);
+        for &i in shown.iter().rev().filter(|&&i| i != target) {
+            self.layers.remove(i);
+        }
+        self.active_layer = Some(target - shown.iter().filter(|&&i| i < target).count());
+        self.align.moving = None;
+        self.align.moving_layer = None;
+        self.reset_alignment();
+        self.sync_active();
+    }
+
     pub fn fit_layers(&mut self) {
         let mut min = [f32::INFINITY; 3];
         let mut max = [f32::NEG_INFINITY; 3];
@@ -1532,6 +1567,8 @@ pub enum WorkerMsg {
     DepthDecoded(Result<volpe_cli::DecodeReport, String>),
     AlignMoving(Result<Mesh, String>),
     Aligned(u64, Result<AlignReport, String>),
+    /// Object completed with points of others, and how many were added.
+    Completed(u64, Result<(Mesh, usize), String>),
     BatchAligned(u64, Result<(usize, f64, Vec<(usize, Pose)>), String>),
     TurntableStatus(Result<String, String>),
     Table(crate::table::Report),
@@ -1569,6 +1606,24 @@ mod tests {
         s.undo_scene();
         s.edit_scene(Some(model(4.0)));
         assert!(!s.can_redo_scene());
+    }
+
+    #[test]
+    fn visible_objects_become_one_and_can_be_split_again() {
+        let mut s = State::new(Settings::default(), PathBuf::new());
+        for (name, x) in [("a", 1.0), ("hidden", 2.0), ("b", 3.0), ("c", 4.0)] {
+            s.add_layer(name.into(), model(x), None);
+        }
+        s.set_layer_visible(1, false);
+        s.select_layer(2);
+        s.merge_visible();
+        let names: Vec<_> = s.layers.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names, ["hidden", "b"]);
+        assert_eq!(s.active_layer, Some(1));
+        assert_eq!(s.scene.as_ref().unwrap().positions.len(), 3);
+        assert!(s.mergeable().is_empty());
+        s.undo_scene();
+        assert_eq!(s.layers.len(), 4);
     }
 
     #[test]

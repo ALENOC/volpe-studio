@@ -7,7 +7,6 @@
 //! 1/64 mm, and optional RGB per valid pixel.
 
 use std::{
-    collections::HashMap,
     fs::File,
     io::{self, BufWriter, Read, Write},
     os::unix::fs::{FileExt, OpenOptionsExt},
@@ -18,7 +17,7 @@ use std::{
 use volpe_geom::{cloud::PointCloud, pose::Pose};
 use volpe_io::Mesh;
 use volpe_oneshot::decode::ScanRange;
-use volpe_recon::{dense::refine_pose, vmap::Intrinsics};
+use volpe_recon::{dense::{downsample_depth, refine_pose, scale_intrinsics}, multiview::{refine, View}, vmap::Intrinsics};
 use volpe_tsdf::{DepthImage, Intrinsics as TsdfIntrinsics, Pose as TsdfPose, Tsdf};
 
 const MAGIC: &[u8; 8] = b"VOLPEFRM";
@@ -53,6 +52,7 @@ pub struct FrameInfo {
     pub key: bool,
 }
 
+#[derive(Clone)]
 struct Entry {
     offset: u64,
     info: FrameInfo,
@@ -92,6 +92,11 @@ impl FrameSet {
             std::fs::remove_file(path)?;
             return Ok(Self { layout, file, end: 0, entries: Vec::new() });
         }
+    }
+
+    /// The same stored samples with frame positions of their own.
+    pub(super) fn share(&self) -> io::Result<Self> {
+        Ok(Self { layout: self.layout, file: self.file.try_clone()?, end: self.end, entries: self.entries.clone() })
     }
 
     pub fn layout(&self) -> &Layout {
@@ -177,6 +182,27 @@ impl FrameSet {
         self.layout.range.near = to.range.near.min(source.range.near);
         self.layout.range.far = to.range.far.max(source.range.far);
         Ok(())
+    }
+
+    /// Gives a frame another place.
+    pub(super) fn set_pose(&mut self, index: usize, pose: Pose) {
+        self.entries[index].info.pose = pose;
+    }
+
+    /// Stores the surface with another point spacing.
+    pub(super) fn set_voxel(&mut self, voxel: f32) {
+        self.layout.voxel = voxel;
+    }
+
+    /// Camera points of one frame, thinned to about `limit`.
+    pub(super) fn view(&self, index: usize, limit: usize) -> io::Result<Vec<[f64; 3]>> {
+        let (depth, _) = self.read(index)?;
+        let (k, w) = (self.layout.intrinsics, self.layout.width);
+        let step = self.entries[index].info.samples.div_ceil(limit.max(1)).max(1);
+        Ok(depth.iter().enumerate().filter(|(_, z)| **z > 0.0).step_by(step).map(|(i, &z)| {
+            let z = f64::from(z);
+            [((i % w) as f64 - k.cx) / k.fx * z, ((i / w) as f64 - k.cy) / k.fy * z, z]
+        }).collect())
     }
 
     fn size(&self, info: &FrameInfo) -> usize {
@@ -314,7 +340,7 @@ impl FrameSet {
         Ok(cloud)
     }
 
-    fn volume(&self, frames: &[usize], colored: bool) -> Result<Tsdf, String> {
+    pub(super) fn volume(&self, frames: &[usize], colored: bool) -> Result<Tsdf, String> {
         let mut tsdf = new_volume(self.layout.voxel);
         let k = tsdf_intrinsics(self.layout.intrinsics);
         let range = (self.layout.range.near, self.layout.range.far);
@@ -340,6 +366,50 @@ impl FrameSet {
             return Err("the chosen frames hold no surface".into());
         }
         Ok(mesh)
+    }
+
+    /// Adjusts all frames together so that surfaces seen at different moments
+    /// coincide. Returns their mean distance before and after.
+    pub fn settle(&mut self) -> Result<Option<(f64, f64)>, String> {
+        let l = self.layout;
+        let mut keys: Vec<usize> = (0..self.len()).filter(|&i| self.entries[i].info.key).collect();
+        let thin = keys.len().div_ceil(110).max(1);
+        keys = keys.into_iter().step_by(thin).collect();
+        if self.len() > 1 && keys.last() != Some(&(self.len() - 1)) {
+            keys.push(self.len() - 1);
+        }
+        if keys.len() < 4 {
+            return Ok(None);
+        }
+        let k = scale_intrinsics(l.intrinsics, 2);
+        let views = keys.iter().map(|&i| {
+            let (depth, _) = self.read(i).map_err(|e| e.to_string())?;
+            let (small, w, h) = downsample_depth(&depth, l.width, l.height, 2, (l.range.near, l.range.far));
+            Ok(View::new(&small, w, h, k))
+        }).collect::<Result<Vec<_>, String>>()?;
+        let old: Vec<Pose> = keys.iter().map(|&i| self.entries[i].info.pose).collect();
+        let mut new = old.clone();
+        let Some(result) = refine(&views, &mut new) else { return Ok(None) };
+        // World motion of each main view, blended over the frames between.
+        let fixes: Vec<Pose> = new.iter().zip(&old).map(|(new, old)| new.inverse().compose(old)).collect();
+        let mut segment = 0;
+        for index in 0..self.len() {
+            while segment + 2 < keys.len() && index > keys[segment + 1] {
+                segment += 1;
+            }
+            let (from, to) = (keys[segment], keys[segment + 1]);
+            let share = (index.saturating_sub(from) as f64 / (to - from) as f64).clamp(0.0, 1.0);
+            let (turn, shift) = fixes[segment].inverse().compose(&fixes[segment + 1]).to_rodrigues_trans();
+            let part = Pose::from_rodrigues_trans(turn.map(|c| c * share), shift.map(|c| c * share));
+            let world = fixes[segment].compose(&part).compose(&self.entries[index].info.pose.inverse());
+            self.entries[index].info.pose = world.inverse();
+        }
+        Ok(Some(result))
+    }
+
+    /// Volume with every frame, as built while scanning.
+    pub(super) fn fused(&self) -> Result<Tsdf, String> {
+        self.volume(&(0..self.len()).collect::<Vec<_>>(), true)
     }
 
     /// Realigns the chosen frames against the surface they form together.
@@ -426,37 +496,20 @@ pub(super) fn surface(tsdf: &Tsdf, frames: usize) -> (Mesh, usize) {
 
 /// Marks the points of every connected part except specks.
 fn sizable_parts(points: &[[f32; 3]], cell: f32) -> Vec<bool> {
-    let mut cells: HashMap<[i32; 3], Vec<usize>> = HashMap::new();
-    for (i, p) in points.iter().enumerate() {
-        cells.entry(p.map(|c| (c / cell).floor() as i32)).or_default().push(i);
-    }
     let smallest = (points.len() / 300).clamp(20, 200);
     let mut keep = vec![false; points.len()];
-    while let Some(&start) = cells.keys().next() {
-        let mut part = cells.remove(&start).unwrap_or_default();
-        let mut open = vec![start];
-        while let Some([x, y, z]) = open.pop() {
-            for i in 0..27 {
-                let next = [x + i % 3 - 1, y + i / 3 % 3 - 1, z + i / 9 - 1];
-                if let Some(more) = cells.remove(&next) {
-                    part.extend(more);
-                    open.push(next);
-                }
-            }
-        }
-        if part.len() >= smallest {
-            part.into_iter().for_each(|i| keep[i] = true);
-        }
+    for part in crate::quality::parts(points, cell).into_iter().filter(|part| part.len() >= smallest) {
+        part.into_iter().for_each(|i| keep[i] = true);
     }
     keep
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use volpe_geom::linalg;
 
-    fn layout() -> Layout {
+    pub(in crate::reconstruct) fn layout() -> Layout {
         Layout {
             width: 320,
             height: 180,
@@ -467,7 +520,7 @@ mod tests {
     }
 
     /// Bumpy ball of radius 50 mm at z = 300 seen by a camera at `pose`.
-    fn view(pose: &Pose) -> Vec<f32> {
+    pub(in crate::reconstruct) fn view(pose: &Pose) -> Vec<f32> {
         let l = layout();
         let world = pose.inverse();
         let radius = |p: [f64; 3]| 50.0 + 3.0 * (p[0] * 0.11).sin() + 3.0 * (p[1] * 0.13 + 1.0).sin() + 2.0 * (p[2] * 0.12).cos();
@@ -489,7 +542,7 @@ mod tests {
         }).collect()
     }
 
-    fn pose(i: usize) -> Pose {
+    pub(in crate::reconstruct) fn pose(i: usize) -> Pose {
         // Orbit around the ball center, which sits 300 mm in front of the first view.
         let turn = Pose::from_rodrigues_trans([0.0, 0.06 * i as f64, 0.0], [0.0; 3]);
         let c = [0.0, 0.0, 300.0];
@@ -561,6 +614,30 @@ mod tests {
         points.extend((0..5).map(|i| [50.0 + i as f32, 50.0, 0.0]));
         let keep = sizable_parts(&points, 3.0);
         assert!(keep[..1000].iter().all(|k| *k) && keep[1000..].iter().all(|k| !*k));
+    }
+
+    #[test]
+    fn settling_undoes_the_drift_of_a_full_turn() {
+        let mut set = FrameSet::new(layout()).unwrap();
+        let round = |i: usize| {
+            let turn = Pose::from_rodrigues_trans([0.0, std::f64::consts::TAU * i as f64 / 30.0, 0.0], [0.0; 3]);
+            let c = [0.0, 0.0, 300.0];
+            Pose { rot: turn.rot, trans: linalg::sub(c, turn.apply(c)) }
+        };
+        for i in 0..=32 {
+            // Each view inherits a bit more error than the one before.
+            let drift = Pose::from_rodrigues_trans([0.0, 0.0, 0.0008 * i as f64], [0.10 * i as f64, -0.08 * i as f64, 0.06 * i as f64]);
+            set.push(round(i).compose(&drift), &view(&round(i)), None).unwrap();
+        }
+        // The last views look at the same side as the first ones.
+        let gap = |set: &FrameSet| {
+            let world = |i: usize| set.info(i).unwrap().pose.inverse().compose(&round(i));
+            [[0.0, 0.0, 250.0], [25.0, 10.0, 260.0]].iter().map(|&p| linalg::dist(world(31).apply(p), world(1).apply(p))).fold(0.0, f64::max)
+        };
+        let before = gap(&set);
+        let (rough, fine) = set.settle().unwrap().unwrap();
+        assert!(before > 3.0 && gap(&set) < 0.5, "{before} became {}", gap(&set));
+        assert!(fine < rough);
     }
 
     #[test]

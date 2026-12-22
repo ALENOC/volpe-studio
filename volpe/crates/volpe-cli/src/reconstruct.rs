@@ -24,6 +24,7 @@ mod color;
 pub mod photo;
 pub mod texture;
 pub mod frames;
+pub mod repair;
 mod trajectory;
 
 /// Settings shared by captured and replayed scans.
@@ -76,6 +77,8 @@ pub struct Report {
     pub points: usize,
     pub colored_points: usize,
     pub loop_closures: usize,
+    /// Percent of the surface that was recorded twice.
+    pub doubled: u8,
 }
 
 struct Session {
@@ -571,8 +574,17 @@ impl Session {
             return Err(format!("only {} frames tracked ({} without depth, {} lost)",
                 self.report.tracked, self.report.no_depth, self.report.lost));
         }
+        let mut settled = None;
         let (mesh, colored_points, loop_closures) = if self.dense_mode == Some(true) {
-            let (mesh, colored) = frames::surface(&self.tsdf, self.report.tracked);
+            // Recording may go on after a copy: the session keeps its own positions.
+            if let Some(set) = self.frames.as_ref().filter(|set| set.len() >= 12) {
+                let mut set = set.share().map_err(|e| format!("cannot read scan frames: {e}"))?;
+                if set.settle()?.is_some_and(|(before, after)| after < before) {
+                    settled = Some(set);
+                }
+            }
+            let volume = settled.as_ref().map(FrameSet::fused).transpose()?;
+            let (mesh, colored) = frames::surface(volume.as_ref().unwrap_or(&self.tsdf), self.report.tracked);
             (mesh, colored, 0usize)
         } else {
             let corrected = self.trajectory.corrected().map_err(err)?;
@@ -589,7 +601,8 @@ impl Session {
             let loop_closures = corrected.as_ref().map_or(0, |trajectory| trajectory.closures);
             (mesh, colored_points, loop_closures)
         };
-        let report = Report { points: mesh.vertex_count(), colored_points, loop_closures, ..self.report };
+        let doubled = crate::quality::doubled(&mesh).map_or(0, |d| (d * 100.0).round() as u8);
+        let report = Report { points: mesh.vertex_count(), colored_points, loop_closures, doubled, ..self.report };
         let f = File::create_new(output).map_err(|e| format!("{}: {e}", output.display()))?;
         use std::io::Write;
         let mut dest = BufWriter::new(f);
@@ -601,7 +614,7 @@ impl Session {
             let _ = std::fs::remove_file(output);
             return Err(e);
         }
-        if let Some(set) = self.frames.as_ref().filter(|set| !set.is_empty()) {
+        if let Some(set) = settled.as_ref().or(self.frames.as_ref()).filter(|set| !set.is_empty()) {
             let all: Vec<usize> = (0..set.len()).collect();
             set.save(&all, &FrameSet::companion(output))?;
         }
